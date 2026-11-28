@@ -1104,6 +1104,9 @@ class GearslipRunner(
         val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, trustedSurface)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
+        // The renderer may have been swapped while the plug-in callback and the packing ran; do
+        // not send a stale renderer's key set over the privileged input channel.
+        if (registrationStale()) return
         send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
         log.i("-> KeyBindingRequest(keycodes=$keycodes)")
     }
@@ -1578,6 +1581,9 @@ class GearslipRunner(
             sessionOwner?.let { CarFocus.setExitHandler(it.generation, ::requestNativeFocus) }
             log.i("PHASE A COMPLETE - video focus granted; starting video source")
             startVideoSource()
+            // The renderer may only know its final key map after attach(); ask the car again so a
+            // declaration made during attach takes effect end to end.
+            sendKeyBinding()
             surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
             return
         }
