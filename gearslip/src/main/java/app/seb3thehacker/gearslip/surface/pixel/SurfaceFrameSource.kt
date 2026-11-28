@@ -92,8 +92,18 @@ class SurfaceFrameSource(
         log.i("surface encoder started: ${spec.width}x${spec.height} @ ${spec.frameRate}fps, " +
             "${starting / 1000} kbps${if (spec.wireless) " (wireless)" else ""}, H.264 Baseline level ${level.label}")
 
-        runCatching { onSurfaceReady(surface!!) }.onFailure {
-            log.e("renderer refused the encoder surface", it)
+        try {
+            onSurfaceReady(surface!!)
+        } catch (e: Exception) {
+            // A producer that never received the surface would leave a healthy-looking encoder
+            // that emits no frames. Release it and rethrow so the session guard sees the failure.
+            runCatching { surface!!.release() }
+            runCatching { encoder.stop() }
+            runCatching { encoder.release() }
+            codec = null
+            inputSurface = null
+            running = false
+            throw e
         }
         worker = Thread {
             runCatching { pump(encoder, output) }
