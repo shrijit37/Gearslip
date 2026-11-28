@@ -12,6 +12,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -128,6 +129,25 @@ class SurfaceFailureIsolationTest {
             assertSame(first, HeadunitSurfaces.current)
             assertFalse(HeadunitSurfaces.select(null).trusted)
             assertEquals(generation, HeadunitSurfaces.generation())
+        } finally {
+            HeadunitSurfaces.clear()
+        }
+    }
+
+    @Test fun `unsupported surface versions are refused`() {
+        val wrong = object : HeadunitSurface {
+            override val id = "future"
+            override val version = 99
+            override val capabilities = emptySet<SurfaceCapability>()
+        }
+        HeadunitSurfaces.clear()
+        assertFalse(HeadunitSurfaces.installSurface(wrong, SurfaceTrust.TRUSTED))
+        assertNull(HeadunitSurfaces.current)
+
+        // A factory-produced surface is checked at selection time, not registration time.
+        HeadunitSurfaces.install({ wrong }, SurfaceTrust.TRUSTED)
+        try {
+            assertNull(HeadunitSurfaces.select(InMemoryContext()).surface)
         } finally {
             HeadunitSurfaces.clear()
         }

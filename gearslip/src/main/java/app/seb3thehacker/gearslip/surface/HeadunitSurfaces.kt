@@ -1,6 +1,7 @@
 package app.seb3thehacker.gearslip.surface
 
 import android.content.Context
+import app.seb3thehacker.gearslip.GearslipLog
 import java.util.concurrent.atomic.AtomicLong
 
 /** Who may see the full session snapshot. External renderers get the redacted view. */
@@ -42,11 +43,17 @@ object HeadunitSurfaces {
         this.factory = factory
     }
 
-    fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust) = synchronized(this) {
+    /** Returns false when the surface declares an unsupported contract version. */
+    fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (surface != null && !SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            return@synchronized false
+        }
         generationCounter.incrementAndGet()
         this.trust = trust
         factory = null
         installed = surface
+        true
     }
 
     /** The instance installed with [installSurface]/[installSurfaceIfAbsent], if any; factories are per session. */
@@ -54,7 +61,7 @@ object HeadunitSurfaces {
 
     /** Installs an instance only when nothing is registered, atomically with the check. */
     fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust) = synchronized(this) {
-        if (factory == null && installed == null) {
+        if (factory == null && installed == null && SurfaceContract.accepts(surface.version)) {
             generationCounter.incrementAndGet()
             this.trust = trust
             installed = surface
