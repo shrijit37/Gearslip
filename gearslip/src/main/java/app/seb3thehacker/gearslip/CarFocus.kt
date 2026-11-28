@@ -36,7 +36,9 @@ object CarFocus {
         collector = scope.launch {
             owner.projected.collect { value ->
                 // A collector cancelled by a swap must not publish the old owner's focus.
-                if (this@CarFocus.owner === owner) projectedFlow.value = value
+                synchronized(this@CarFocus) {
+                    if (this@CarFocus.owner === owner) projectedFlow.value = value
+                }
             }
         }
     }

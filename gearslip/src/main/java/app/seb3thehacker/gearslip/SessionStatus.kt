@@ -65,7 +65,9 @@ object SessionStatus {
     /** Still connecting after [GearslipRunner]'s patience ran out: Home says what to try. */
     fun stillConnecting(link: Link, expectedGeneration: Long? = null) {
         val current = owner
-        if (current != null && expectedGeneration != current.generation) return
+        // A phone-UI call has no generation; it still updates the visible hint but does not claim
+        // to advance session-owned state.
+        if (current != null && expectedGeneration != null && expectedGeneration != current.generation) return
         val now = flow.value
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
