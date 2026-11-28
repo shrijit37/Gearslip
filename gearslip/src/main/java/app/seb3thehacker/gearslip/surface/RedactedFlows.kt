@@ -4,6 +4,7 @@ import app.seb3thehacker.gearslip.Insets
 import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.car.CarData
 import app.seb3thehacker.gearslip.car.CarEnvironment
+import app.seb3thehacker.gearslip.surface.api.SurfaceSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,6 +45,10 @@ internal object RedactedFlows {
     /** Speed, fuel, compass and GPS all go: a renderer needs none of them to lay out a screen. */
     fun carData(source: StateFlow<CarData.Snapshot>): StateFlow<CarData.Snapshot> =
         source.map { CarData.Snapshot() }.stateIn(scope, sharing, CarData.Snapshot())
+
+    /** A per-surface snapshot view: a trusted session's full snapshot is redacted for others. */
+    fun snapshot(source: StateFlow<SurfaceSnapshot>): StateFlow<SurfaceSnapshot> =
+        source.map { it.redacted() }.stateIn(scope, sharing, source.value.redacted())
 
     fun vehicle(source: StateFlow<String>): StateFlow<String> =
         source.map { "" }.stateIn(scope, sharing, "")

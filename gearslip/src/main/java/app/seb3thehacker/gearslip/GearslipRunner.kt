@@ -27,12 +27,14 @@ import app.seb3thehacker.gearslip.protocol.InputProtocol
 import app.seb3thehacker.gearslip.protocol.TouchPoint
 import app.seb3thehacker.gearslip.surface.AppCommands
 import app.seb3thehacker.gearslip.surface.api.CommandSink
+import app.seb3thehacker.gearslip.surface.api.KeyAction
 import app.seb3thehacker.gearslip.surface.api.KeyMap
 import app.seb3thehacker.gearslip.surface.FrameOutput
 import app.seb3thehacker.gearslip.surface.FrameSources
 import app.seb3thehacker.gearslip.surface.FrameSource
 import app.seb3thehacker.gearslip.surface.HeadunitSurface
 import app.seb3thehacker.gearslip.surface.KeyBindingRequest
+import app.seb3thehacker.gearslip.surface.SurfaceRegistration
 import app.seb3thehacker.gearslip.surface.KeyRouting
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.PlaceholderFrameSource
@@ -92,6 +94,8 @@ class GearslipRunner(
     private val selection: SurfaceSelection? = null,
     /** Pure attach gate, injectable so the stopped/detached decision is testable without a looper. */
     private val attachGate: (stopped: Boolean, detached: Boolean) -> Boolean = SurfaceDecisions::mayAttach,
+    /** Additional surfaces selected atomically with [surface]; routed alongside it. */
+    private val otherSurfaces: List<SurfaceRegistration> = emptyList(),
 ) {
     private val log = GearslipLog.tagged("PROTO")
     /** A renderer failure is logged and dropped; it never reaches the transport or installer. */
@@ -170,6 +174,90 @@ class GearslipRunner(
     private val pinnedGeneration: Long = selection?.generation
         ?: if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
     private val trustedSurface = selection?.trusted ?: selectionTrusted
+    /** Primary first, then additional surfaces pinned to this session's generation. */
+    /** -1 when the selection was headless: then every registration is an additional surface. */
+    private val primaryIndex = if (surface != null) 0 else -1
+    private val surfaces: List<SurfaceRegistration> = buildList {
+        if (surface != null) add(SurfaceRegistration(surface.id, surface, trustedSurface, pinnedGeneration))
+        // Both sources are kept: a caller may pass the original registry selection and explicit
+        // test registrations at the same time. Deduplicate by instance so no surface is routed twice.
+        val extras = selection?.others.orEmpty() + otherSurfaces
+        addAll(extras.filter { it.generation == pinnedGeneration && it.surface !== surface }
+            .distinctBy { it.surface })
+    }
+
+    /** Per-surface detach state: a failed detach stays retryable without re-detaching its peers. */
+    private val detachedSurfaces = BooleanArray(surfaces.size)
+
+    /** Guarded, copied key maps from every pinned surface; a reentrant swap invalidates an answer. */
+    private fun declaredKeyMaps(): List<KeyMap?> = surfaces.map { registration ->
+        if (registrationStale()) return@map null
+        val map = surfaceGuard.callValue("keyMap", null) {
+            // Copy inside the guard: a plug-in can return a Map whose accessor throws.
+            if (SurfaceCapability.KEYS in registration.surface.capabilities) {
+                registration.surface.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
+            } else null
+        }
+        if (registrationStale()) null else map
+    }
+
+    /** Only trusted registrations may widen the core's key policy. */
+    private fun trustedKeyMap(maps: List<KeyMap?>): KeyMap? {
+        val merged = LinkedHashMap<Int, KeyAction>()
+        surfaces.forEachIndexed { index, registration ->
+            if (!registration.trusted) return@forEachIndexed
+            maps.getOrNull(index)?.bindings?.forEach { (key, action) -> merged.putIfAbsent(key, action) }
+        }
+        return if (merged.isEmpty()) null else KeyMap(merged)
+    }
+
+    /** Attaches additional surfaces once per session; the primary's source stays the encoder. */
+    private fun attachAdditionalSurfaces(spec: VideoSpec) {
+        for ((index, registration) in surfaces.withIndex()) {
+            if (index == primaryIndex || registrationStale()) continue
+            // Each renderer gets a context built with its own trust, not the primary's bit.
+            var provided: FrameSource? = null
+            val attached = surfaceGuard.callValue("attach", false) {
+                provided = registration.surface.attach(surfaceContext(registration.trusted), spec)
+                true
+            }
+            if (!attached) {
+                // A failed attach may still have allocated resources; detach is the contract's
+                // cleanup hook. Contain that call too and keep trying the remaining registrations.
+                val cleaned = surfaceGuard.callValue("failedAttach.detach", false) {
+                    registration.surface.detach()
+                    true
+                }
+                // Do not let the later release pass detach this surface a second time.
+                if (cleaned) detachedSurfaces[index] = true
+            }
+            // One frame source feeds the car. Even a throwing attach may have created one; stop it
+            // instead of losing the reference, and keep trying the remaining registrations.
+            val source = provided
+            if (source != null) surfaceGuard.call("discardedFrameSource.stop") { source.stop() }
+        }
+    }
+
+    /** Runs [action] on every registered surface, re-checking generation and isolating failures. */
+    private fun forEachSurface(
+        where: String,
+        capability: SurfaceCapability? = null,
+        action: (HeadunitSurface) -> Unit,
+    ) {
+        for (registration in surfaces) {
+            if (registrationStale()) return
+            if (capability != null && !surfaceGuard.callValue("capabilities", false) {
+                    capability in registration.surface.capabilities
+                }
+            ) continue
+            surfaceGuard.call(where) {
+                // capabilities is plug-in code: a reentrant swap there must not deliver the
+                // callback to a renderer that is no longer registered.
+                if (registrationStale()) return@call
+                action(registration.surface)
+            }
+        }
+    }
     /** Bound once per attach and refused once the session is released. */
     @Volatile private var sessionCommands: CommandSink = CommandSink {}
 
@@ -213,14 +301,20 @@ class GearslipRunner(
             sessionState?.stop()
             sessionState = null
             sessionCommands = CommandSink {}
-            if (!surfaceDetached) {
-                // Only mark detached when the plug-in actually released: a failed detach stays
-                // retryable instead of silently leaking the renderer's resources.
-                val detached = surface?.let { current ->
-                    surfaceGuard.callValue("detach", false) { current.detach(); true }
-                } ?: true
-                if (detached) surfaceDetached = true
+            // Try every registration, but never detach one twice: only the failed ones are
+            // retried on a later cleanup pass.
+            for (index in surfaces.indices) {
+                if (detachedSurfaces[index]) continue
+                if (surfaceGuard.callValue("detach", false) {
+                        surfaces[index].surface.detach()
+                        true
+                    }
+                ) detachedSurfaces[index] = true
             }
+            // Only the primary's release controls the session-wide attach/key-binding gate: a
+            // contained extra failure must not disable the transport path.
+            // With no primary surface, an extra's failure must not gate the session either.
+            surfaceDetached = primaryIndex < 0 || detachedSurfaces[primaryIndex]
         }
     }
 
@@ -1080,12 +1174,8 @@ class GearslipRunner(
         // Time the next frame against this tap: see [reportTouchLatency].
         if (action == ACTION_DOWN || action == ACTION_UP) touchAtUs = System.nanoTime() / 1000
         if (registrationStale()) return
-        surface?.let { current ->
-            surfaceGuard.call("onTouch") {
-                if (SurfaceCapability.TOUCH in current.capabilities) {
-                    current.onTouch(action, actionIndex, points)
-                }
-            }
+        forEachSurface("onTouch", SurfaceCapability.TOUCH) { current ->
+            current.onTouch(action, actionIndex, points)
         }
     }
 
@@ -1106,18 +1196,9 @@ class GearslipRunner(
         // the registration is re-checked just like at dispatch time.
         val advertised = inputKeycodes
         val coreDefaults = if (advertised.isEmpty()) CarKeys.WANTED else emptyList()
-        val declared = surface?.let { current ->
-            if (registrationStale()) return@let null
-            val map = surfaceGuard.callValue("keyMap", null) {
-                // Copy inside the guard: a plug-in can return a Map whose accessor throws.
-                if (SurfaceCapability.KEYS in current.capabilities) {
-                    current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
-                } else null
-            }
-            // keyMap() is plug-in code: a reentrant swap during the call invalidates its answer.
-            if (registrationStale()) null else map
-        }
-        val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, trustedSurface)
+        val declared = trustedKeyMap(declaredKeyMaps())
+        // Only trusted maps survive the merge, so they need no allowlist filtering here.
+        val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, declared != null)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
         // The renderer may have been swapped while the plug-in callback and the packing ran. Hold
@@ -1150,33 +1231,29 @@ class GearslipRunner(
             log.i("<- key event: keycode=$keycode ${if (down) "down" else "up"}${if (longPress) " long" else ""}")
             // A renderer may declare its own key map; the pure router decides which keys it sees
             // and which ones the core keeps. keyMap() is plug-in code, so it is guarded too.
-            val keyMap = surface?.let { current ->
-                if (registrationStale()) return@let null
-                val map = surfaceGuard.callValue("keyMap", null) {
-                    if (SurfaceCapability.KEYS in current.capabilities) {
-                        current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
-                    } else null
+            val maps = declaredKeyMaps()
+            val keyMap = trustedKeyMap(maps)
+
+            // Each renderer decides for itself whether a CORE binding keeps the key away from it;
+            // the merged map drives the core decision. Only a trusted renderer's handled edge can
+            // suppress the core's media/call/screen policy.
+            var handled = false
+            surfaces.forEachIndexed { index, registration ->
+                val delivery = KeyRouting.decide(keycode, registration.trusted, maps[index], handledBySurface = false)
+                if (!delivery.deliverToSurface || registrationStale()) return@forEachIndexed
+                val didHandle = surfaceGuard.callValue("onKey", false) {
+                    SurfaceCapability.KEYS in registration.surface.capabilities &&
+                        registration.surface.onKey(keycode, down, longPress)
                 }
-                if (registrationStale()) null else map
-            }
-            // The pure router is authoritative: ask it first whether the renderer sees the key,
-            // then feed the actual result back for the consume decision.
-            val delivery = KeyRouting.decide(keycode, trustedSurface, keyMap, handledBySurface = false)
-            val handled = if (delivery.deliverToSurface) {
-                surface?.let { current ->
-                    if (registrationStale()) return@let false
-                    surfaceGuard.callValue("onKey", false) {
-                        SurfaceCapability.KEYS in current.capabilities &&
-                            current.onKey(keycode, down, longPress)
-                    }
-                } ?: false
-            } else {
-                false
+                // Deliver to every eligible renderer; do not stop when one consumes the key.
+                if (registration.trusted && didHandle) handled = true
             }
             // onKey() is plug-in code too: a reentrant swap during the call must not let the old
             // renderer's handled result suppress the newer session's core key policy.
             val freshHandled = if (registrationStale()) false else handled
-            val routing = KeyRouting.decide(keycode, trustedSurface, keyMap, freshHandled)
+            // `freshHandled` can only come from a trusted registration, so use it as the trust
+            // bit: a trusted secondary surface may suppress core policy just like the primary.
+            val routing = KeyRouting.decide(keycode, trusted = freshHandled, keyMap, freshHandled)
             if (routing.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
                 log.i("unhandled keycode=$keycode")
             }
@@ -1194,12 +1271,7 @@ class GearslipRunner(
             // int32, so a turn the other way arrives as a 64-bit two's complement varint.
             val delta = Wire.varint(fields, 2)?.toInt() ?: continue
             log.i("<- relative event: keycode=$keycode delta=$delta")
-            surface?.let { current ->
-                if (registrationStale()) return@let
-                surfaceGuard.call("onRotate") {
-                    if (SurfaceCapability.KEYS in current.capabilities) current.onRotate(delta)
-                }
-            }
+            forEachSurface("onRotate", SurfaceCapability.KEYS) { current -> current.onRotate(delta) }
         }
     }
 
@@ -1410,7 +1482,9 @@ class GearslipRunner(
             // The only renderer installed today is the app's own placeholder; external
             // plug-ins (Phase 5) must be constructed with trusted = false.
             val owner = sessionOwner ?: return@synchronized
-            val state = SessionState(owner.generation, trusted = trustedSurface)
+            // Keep the session snapshot complete; each SurfaceContext redacts its own view
+            // according to the trust of the surface receiving it.
+            val state = SessionState(owner.generation, trusted = true)
             state.watchGeneration {
                 val stale = registrationStale()
                 // A swap must also stop the old frame source and detach the old renderer; freezing
@@ -1431,6 +1505,7 @@ class GearslipRunner(
                 surfaceGuard,
             )
             frameSource = source
+            attachAdditionalSurfaces(spec)
             runCatching {
                 surfaceGuard.call("frameSource.start") { source.start(output) }
                 SessionStatus.projecting(sessionOwner?.generation)
@@ -1507,17 +1582,21 @@ class GearslipRunner(
     }
 
     /** A stable, read-only view of session state for whichever head-unit surface is attached. */
-    private fun surfaceContext() = object : SurfaceContext {
+    private fun surfaceContext(trusted: Boolean = trustedSurface) = object : SurfaceContext {
         // An untrusted renderer must not read the raw flows either: the snapshot redaction
         // would be pointless if carData, session text or vehicle identity were still exposed.
-        override val session = if (trustedSurface) SessionStatus.state else RedactedFlows.session(SessionStatus.state)
-        override val frame = if (trustedSurface) CarEnvironment.frame else RedactedFlows.frame(CarEnvironment.frame)
-        override val insets = if (trustedSurface) CarEnvironment.insets else RedactedFlows.insets(CarEnvironment.insets)
-        override val night = if (trustedSurface) CarEnvironment.darkOutside else RedactedFlows.night(CarEnvironment.darkOutside)
-        override val carData = if (trustedSurface) CarData.state else RedactedFlows.carData(CarData.state)
-        override val vehicle = if (trustedSurface) CarEnvironment.vehicle else RedactedFlows.vehicle(CarEnvironment.vehicle)
+        override val session = if (trusted) SessionStatus.state else RedactedFlows.session(SessionStatus.state)
+        override val frame = if (trusted) CarEnvironment.frame else RedactedFlows.frame(CarEnvironment.frame)
+        override val insets = if (trusted) CarEnvironment.insets else RedactedFlows.insets(CarEnvironment.insets)
+        override val night = if (trusted) CarEnvironment.darkOutside else RedactedFlows.night(CarEnvironment.darkOutside)
+        override val carData = if (trusted) CarData.state else RedactedFlows.carData(CarData.state)
+        override val vehicle = if (trusted) CarEnvironment.vehicle else RedactedFlows.vehicle(CarEnvironment.vehicle)
         // Resolve on access: a re-attach must never leave a renderer holding a cancelled flow.
-        override val snapshot get() = sessionState?.snapshot ?: super.snapshot
+        // `sessionState` was built with the primary's trust; a context for another surface must
+        // redact its own view so a trusted extra is not starved and an untrusted one not overfed.
+        override val snapshot get() =
+            if (trusted) sessionState?.snapshot ?: super.snapshot
+            else RedactedFlows.snapshot(sessionState?.snapshot ?: super.snapshot)
         // An untrusted renderer gets the no-op sink; it cannot change audio routing or focus.
         // Per-session authority: the global sink is only reachable while this session is live.
         override val commandSink get() = CommandSink { command ->
@@ -1525,7 +1604,7 @@ class GearslipRunner(
             // authority check and the command.
             synchronized(surfaceLock) {
                 val sink = sessionCommands
-                if (trustedSurface && !registrationStale() && !stopped && !surfaceDetached &&
+                if (trusted && !registrationStale() && !stopped && !surfaceDetached &&
                     sessionState != null && HeadunitSurfaces.generation() == pinnedGeneration
                 ) {
                     sink.submit(command)
@@ -1612,13 +1691,13 @@ class GearslipRunner(
             // The renderer may only know its final key map after attach(); ask the car again so a
             // declaration made during attach takes effect end to end.
             sendKeyBinding()
-            surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
+            forEachSurface("onFocus") { current -> current.onFocus(true) }
             return
         }
         if (projected == videoProjected) return
         videoProjected = projected
         sessionOwner?.let { CarFocus.set(it.generation, projected) }
-        surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(projected) } }
+        forEachSurface("onFocus") { current -> current.onFocus(projected) }
         if (projected) {
             log.i("the car handed its screen back - restarting the stream")
             // Frames sent just before the car took over may never be acked.

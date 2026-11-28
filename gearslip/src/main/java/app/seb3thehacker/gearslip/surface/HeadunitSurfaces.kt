@@ -7,11 +7,21 @@ import java.util.concurrent.atomic.AtomicLong
 /** Who may see the full session snapshot. External renderers get the redacted view. */
 enum class SurfaceTrust { TRUSTED, UNTRUSTED }
 
+/** One surface in a selection, with the generation and trust captured at the same instant. */
+data class SurfaceRegistration(
+    val id: String,
+    val surface: HeadunitSurface,
+    val trusted: Boolean,
+    val generation: Long,
+)
+
 /** Surface, generation and trust captured together, so a swap cannot split them. */
 data class SurfaceSelection(
     val surface: HeadunitSurface?,
     val generation: Long,
     val trusted: Boolean,
+    /** Additional surfaces routed alongside [surface]; empty for a single-surface app. */
+    val others: List<SurfaceRegistration> = emptyList(),
 )
 
 /**
@@ -32,6 +42,12 @@ object HeadunitSurfaces {
     @Volatile private var factory: ((Context) -> HeadunitSurface)? = null
     @Volatile private var installed: HeadunitSurface? = null
     @Volatile private var trust = SurfaceTrust.UNTRUSTED
+    /** Extra surfaces keyed by a stable id. The primary slot above stays the first surface. */
+    private val extras = LinkedHashMap<String, Pair<HeadunitSurface, SurfaceTrust>>()
+
+    /** A renderer must not be registered twice: that would double-deliver every callback. */
+    private fun isDuplicate(surface: HeadunitSurface): Boolean =
+        installed === surface || extras.values.any { it.first === surface }
 
     /** Monotonic identity of the current registration. */
     fun generation(): Long = generationCounter.get()
@@ -45,6 +61,10 @@ object HeadunitSurfaces {
 
     /** Returns false when the surface declares an unsupported contract version. */
     fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (surface != null && isDuplicate(surface)) {
+            GearslipLog.w("surface: refusing duplicate primary registration for ${surface.id}")
+            return@synchronized false
+        }
         if (surface != null && !SurfaceContract.accepts(surface.version)) {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
             return@synchronized false
@@ -59,11 +79,48 @@ object HeadunitSurfaces {
     /** The instance installed with [installSurface]/[installSurfaceIfAbsent], if any; factories are per session. */
     val current: HeadunitSurface? get() = installed
 
+    /**
+     * Registers an additional surface without displacing the primary one.
+     *
+     * Every surface gets the same generation discipline as the primary slot: a rejected version
+     * is not registered, and a successful change bumps the generation sessions pin.
+     */
+    fun installSurface(key: String, surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (!SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            // The caller supplied this instance; give it the same cleanup hook a refused factory
+            // surface gets, so a version mismatch cannot leak renderer resources.
+            runCatching { surface.detach() }.onFailure {
+                GearslipLog.w("surface: detach of refused ${surface.id} failed: ${it.message}")
+            }
+            return@synchronized false
+        }
+        // Two keys for one instance would deliver every callback twice; replacing a key would
+        // silently drop the old renderer's resources. Callers must clear one key before reusing it.
+        if (extras.containsKey(key) || isDuplicate(surface)) {
+            GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
+            return@synchronized false
+        }
+        extras[key] = surface to trust
+        generationCounter.incrementAndGet()
+        true
+    }
+
+    /** Removes one additional surface. The primary selection is untouched. */
+    fun clear(key: String) = synchronized(this) {
+        if (extras.remove(key) != null) generationCounter.incrementAndGet()
+    }
+
     /** Installs an instance only when nothing is registered, atomically with the check. */
     /** Returns false when the surface declares an unsupported contract version. */
     fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
         if (!SurfaceContract.accepts(surface.version)) {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            // The caller supplied this instance; give it the same cleanup hook a refused factory
+            // surface gets, so a version mismatch cannot leak renderer resources.
+            runCatching { surface.detach() }.onFailure {
+                GearslipLog.w("surface: detach of refused ${surface.id} failed: ${it.message}")
+            }
             return@synchronized false
         }
         if (factory == null && installed == null) {
@@ -83,8 +140,10 @@ object HeadunitSurfaces {
     fun select(context: Context?): SurfaceSelection = synchronized(this) {
         // Capture identity and trust BEFORE running plug-in code. synchronized is reentrant, so a
         // factory that installs itself from inside invoke() would otherwise pick its own trust.
-        val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
+        val capturedExtras = extras.toList()
+        val capturedFactory = factory
+        val capturedInstalled = installed
         val produced = if (context != null) factory?.invoke(context.applicationContext) else null
         val surface = when {
             produced != null && !SurfaceContract.accepts(produced.version) -> {
@@ -97,14 +156,30 @@ object HeadunitSurfaces {
             produced != null -> produced
             else -> installed
         }
-        val changed = generationCounter.get() != capturedGeneration ||
-            (trust == SurfaceTrust.TRUSTED) != capturedTrusted
-        // A reentrant registration invalidates this selection; fail closed.
+        val freshGeneration = generationCounter.get()
+        val freshExtras = extras.toList()
+        // A reentrant change to one extra must not throw away the primary surface or the other
+        // extras: scope the invalidation to the slots that actually changed.
+        // A reentrantly registered trusted extra changes who may see raw state: fail closed rather
+        // than pinning the old primary trust with a newly trusted renderer in the same selection.
+        val newTrustedExtra = freshExtras.any { (key, registered) ->
+            registered.second == SurfaceTrust.TRUSTED && capturedExtras.toMap()[key]?.second != SurfaceTrust.TRUSTED
+        }
+        val primaryChanged = (trust == SurfaceTrust.TRUSTED) != capturedTrusted ||
+            installed !== capturedInstalled || factory !== capturedFactory || newTrustedExtra
         SurfaceSelection(
-            surface = if (changed) null else surface,
-            generation = if (changed) generationCounter.get() else capturedGeneration,
+            surface = if (primaryChanged) null else surface,
+            generation = freshGeneration,
             // No surface means headless and untrusted, even when the factory was trusted.
-            trusted = !changed && capturedTrusted && surface != null,
+            trusted = !primaryChanged && capturedTrusted && surface != null,
+            others = freshExtras.map { (key, registered) ->
+                SurfaceRegistration(
+                    id = key,
+                    surface = registered.first,
+                    trusted = registered.second == SurfaceTrust.TRUSTED,
+                    generation = freshGeneration,
+                )
+            },
         )
     }
 
@@ -113,5 +188,6 @@ object HeadunitSurfaces {
         trust = SurfaceTrust.UNTRUSTED
         factory = null
         installed = null
+        extras.clear()
     }
 }

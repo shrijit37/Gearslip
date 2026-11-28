@@ -366,6 +366,7 @@ class GearslipActivity : ComponentActivity() {
             selectionGeneration = selection.generation,
             selectionTrusted = selection.trusted,
             selection = selection,
+            otherSurfaces = selection.others,
         )
         this.runner = runner
         CarServices.init(applicationContext)
@@ -416,6 +417,7 @@ class GearslipActivity : ComponentActivity() {
             selectionGeneration = selection.generation,
             selectionTrusted = selection.trusted,
             selection = selection,
+            otherSurfaces = selection.others,
         )
         this.runner = runner
         CarServices.init(applicationContext)
