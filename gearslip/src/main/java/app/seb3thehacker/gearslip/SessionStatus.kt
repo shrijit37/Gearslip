@@ -36,13 +36,17 @@ object SessionStatus {
     }
 
     /**
-     * Reports the phase to the owner using the generation presented by the caller. With no owner
-     * attached (phone-screen errors before a session starts) the UI snapshot is still published.
+     * Reports the phase to the owner using the generation presented by the caller.
+     *
+     * Phone-screen errors carry no generation and still update the visible snapshot; a runner that
+     * presents a generation without owning a session must be refused, just as it is for the other
+     * session owners. Otherwise a late callback in the gap between detach and the next attach can
+     * overwrite what the phone UI is showing.
      */
     private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean {
-        // Phone-screen errors have no session generation; they still belong on the UI snapshot even
-        // while a session is attached, but they do not claim to advance session-owned phase.
-        val current = owner ?: return true
+        val current = owner ?: return expectedGeneration == null
+        // Phone-screen errors have no generation: they still update the snapshot but do not claim
+        // to advance the session-owned phase.
         val expected = expectedGeneration ?: return true
         return current.setPhase(expected, phase)
     }
