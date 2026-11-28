@@ -357,6 +357,7 @@ class GearslipRunner(
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
             app.seb3thehacker.gearslip.car.CarKeys.detach(previous)
+            app.seb3thehacker.gearslip.car.CarServices.detach(previous)
             app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(previous.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(previous.sensors)
@@ -366,6 +367,7 @@ class GearslipRunner(
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
         app.seb3thehacker.gearslip.car.CarKeys.attach(owner)
+        app.seb3thehacker.gearslip.car.CarServices.attach(owner)
         app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
         app.seb3thehacker.gearslip.car.CarEnvironment.attach(owner.environment)
         app.seb3thehacker.gearslip.car.CarSensors.attach(owner.sensors)
@@ -390,13 +392,15 @@ class GearslipRunner(
         startWatchdog()
 
         val chunk = ByteArray(16 * 1024) // AOAP: one read returns one bulk transfer
+        var disconnectReported = false
         try {
             while (running) {
                 val read = input.read(chunk)
                 if (stopped) return
                 if (read < 0) {
                     log.w("head unit closed the connection (EOF) while in state $state")
-                    reportDisconnect()
+                    reportDisconnect(owner)
+                    disconnectReported = true
                     return
                 }
                 if (read == 0) continue
@@ -411,12 +415,19 @@ class GearslipRunner(
             log.e("transport failed in state $state", t)
             val link = if (wireless) SessionReport.Category.WIFI else SessionReport.Category.USB
             SessionReport.fail(link, "transport failed", t, state.name)
-            reportDisconnect()
+            reportDisconnect(owner)
+            disconnectReported = true
         } finally {
             // The car hung up between our service discovery request and its answer: try the
             // other kind of request with this car next time (see [ServiceDiscoveryQuirks]).
             if (!stopped && state == State.WAIT_SDR) ServiceDiscoveryQuirks.droppedAfter(tls.headUnitKey, plainDiscovery)
             running = false
+            // A writer-cleared running flag or a protocol error leaves the loop without EOF or a
+            // transport exception. Those paths already reported their own headline; unbind the
+            // hosted apps here so a later session does not inherit them.
+            if (!stopped && !disconnectReported) {
+                app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
+            }
             cancelAutostart()
             // As in stop(), free an encoder waiting on an ack before asking it to stop: EOF is
             // just as likely to land while the frame window is full.
@@ -427,10 +438,6 @@ class GearslipRunner(
             // for the next one. Close the music channel now, so the audio capture behind it,
             // and the screen sharing Android shows for it, stop too (issue #43).
             if (!stopped) audioLink?.close()
-            // A car-initiated drop never reaches closeAccessory(), so nobody else would unbind
-            // the hosted apps and release their location keep-alive hold. An explicit stop() is
-            // handled there synchronously; doing it here too could tear down a newer session.
-            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts()
             writer.shutdown()
             if (drainWriterOnExit) writer.awaitTermination(2, TimeUnit.SECONDS)
             writer.shutdownNow()
@@ -468,6 +475,7 @@ class GearslipRunner(
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+            app.seb3thehacker.gearslip.car.CarServices.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
@@ -1424,11 +1432,13 @@ class GearslipRunner(
         synchronized(autostartLock) {
             if (stopped || autostartJob != null) return@synchronized
             val frame = CarEnvironment.frame.value
+            // Pin the generation now; the coroutine must not read the mutable field later.
+            val generation = sessionOwner?.generation ?: return@synchronized
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             autostartScope = scope
             autostartJob = scope.launch {
                 try {
-                    CarServices.autostart(frame)
+                    CarServices.autostart(frame, generation)
                 } catch (e: CancellationException) {
                     throw e // the session ended; let the cancelled job stay cancelled
                 } catch (e: Throwable) {
@@ -1881,7 +1891,7 @@ class GearslipRunner(
         }
     }
 
-    private fun reportDisconnect() {
+    private fun reportDisconnect(owner: SessionOwner) {
         when (state) {
             State.WAIT_VERSION -> SessionReport.fail(SessionReport.Category.NO_HANDSHAKE, "no VersionRequest arrived", state.name, "closed")
             State.TLS_HANDSHAKE -> SessionReport.fail(SessionReport.Category.TLS, "head unit dropped the link during TLS", state.name, "closed")
@@ -1889,22 +1899,24 @@ class GearslipRunner(
             State.WAIT_SDR -> SessionReport.fail(SessionReport.Category.SERVICE_DISCOVERY, "accepted, then dropped before service discovery", state.name, "closed")
             State.DONE -> {}
         }
+        // Report against the session that ran this connection, not the mutable field: a newer
+        // run may already own the UI by the time this reader thread unwinds.
         when (state) {
-            State.DONE -> SessionStatus.disconnected(sessionOwner?.generation)
+            State.DONE -> SessionStatus.disconnected(owner.generation)
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
-                sessionOwner?.generation,
+                owner.generation,
             )
             State.TLS_HANDSHAKE, State.WAIT_AUTH -> SessionStatus.failed(
                 "Connection dropped during setup",
                 "The head unit disconnected while securing the link. This usually means it rejected the certificate.",
-                sessionOwner?.generation,
+                owner.generation,
             )
             State.WAIT_SDR -> SessionStatus.failed(
                 "Connection dropped after authentication",
                 "The certificate was accepted but the head unit disconnected before finishing setup.",
-                sessionOwner?.generation,
+                owner.generation,
             )
         }
         when (state) {
@@ -1930,14 +1942,16 @@ class GearslipRunner(
             )
             State.DONE -> log.i("connection closed after the run completed")
         }
-        sessionOwner?.let { owner ->
-            CarFocus.detach(owner)
-            SessionStatus.detach(owner)
-            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
-            app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
-            app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
-            app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
-        }
+        // All of this belongs to the session that ran this connection, not to whatever the
+        // mutable sessionOwner field holds now: a newer run may already have attached its own.
+        app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
+        CarFocus.detach(owner)
+        SessionStatus.detach(owner)
+        app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+        app.seb3thehacker.gearslip.car.CarServices.detach(owner)
+        app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
+        app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
+        app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
         SessionReport.print()
     }
 

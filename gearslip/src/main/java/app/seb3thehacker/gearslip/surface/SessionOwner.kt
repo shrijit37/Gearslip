@@ -87,9 +87,12 @@ class SessionOwner(val generation: Long) {
 
     @Volatile private var closed = false
 
+    /** Non-mutating ownership check, for gates that only read state. */
+    fun isActive(expectedGeneration: Long): Boolean = !closed && expectedGeneration == generation
+
     /** Whether [expectedGeneration] still owns this session; refusals are counted. */
     fun owns(expectedGeneration: Long): Boolean {
-        if (!closed && expectedGeneration == generation) return true
+        if (isActive(expectedGeneration)) return true
         _rejected.update { it + 1 }
         return false
     }

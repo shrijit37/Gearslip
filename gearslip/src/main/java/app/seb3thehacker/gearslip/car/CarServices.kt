@@ -14,6 +14,7 @@ import app.seb3thehacker.gearslip.media.CarMedia
 import app.seb3thehacker.gearslip.media.MediaApp
 import app.seb3thehacker.gearslip.media.MediaCatalog
 import app.seb3thehacker.gearslip.notify.GearslipNotificationListener
+import app.seb3thehacker.gearslip.surface.SessionOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,22 @@ import kotlinx.coroutines.withContext
 object CarServices {
 
     private var context: Context? = null
+
+    @Volatile private var session: SessionOwner? = null
+
+    /** Pins the session whose start/teardown may drive the hosted services. */
+    @Synchronized fun attach(owner: SessionOwner) { session = owner }
+
+    /** Closes [owner]'s claim; a stale teardown must not drop a newer session's apps. */
+    @Synchronized fun detach(owner: SessionOwner) {
+        if (session === owner) session = null
+    }
+
+    /**
+     * Session-originated calls present a generation; app-lifecycle calls do not and stay allowed.
+     */
+    internal fun owns(expectedGeneration: Long?): Boolean =
+        expectedGeneration == null || session?.isActive(expectedGeneration) == true
 
     /** Buffering counts as playing: an app between songs is about to make sound again. */
     private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
@@ -126,9 +143,10 @@ object CarServices {
     }
 
     /** Undoes [stopNav]'s hold so the last map app comes back, same as it would after a restart. */
-    suspend fun reconnectNav(frame: CarEnvironment.Frame) {
+    suspend fun reconnectNav(frame: CarEnvironment.Frame, expectedGeneration: Long) {
+        if (!owns(expectedGeneration)) return
         navStopped = false
-        autostart(frame)
+        autostart(frame, expectedGeneration)
     }
 
     // --- browse (non-navigation templated apps) -------------------------------------------
@@ -206,13 +224,16 @@ object CarServices {
     // --- start and stop ------------------------------------------------------------------
 
     /** Brings back whatever was in use last time. Safe to call repeatedly. */
-    suspend fun autostart(frame: CarEnvironment.Frame) {
+    suspend fun autostart(frame: CarEnvironment.Frame, expectedGeneration: Long) {
+        if (!owns(expectedGeneration)) return
         val ctx = context ?: return
         app.seb3thehacker.gearslip.notify.CarMotion.start(ctx)
 
         if (!navStopped && nav.status.value.phase == CarAppConnection.Phase.IDLE) {
             val navApps = withContext(Dispatchers.IO) { CarAppCatalog.installed(ctx) }
                 .filter { it.isNavigation }
+            // The catalog scan suspends; a session swap during it must stop this stale job.
+            if (!owns(expectedGeneration)) return
             _hasNavApps.value = navApps.isNotEmpty()
             // Never auto-pick one already known to fail outright - a driver who plugs in should
             // land on a map, not on the one tile marked with a red X.
@@ -228,10 +249,12 @@ object CarServices {
 
         if (_mediaApp.value == null) {
             val catalog = withContext(Dispatchers.IO) { MediaCatalog.installed(ctx) }
+            if (!owns(expectedGeneration)) return
             // Something already playing on the phone wins over whatever was last used in the car -
             // a driver who started a song before plugging in shouldn't have to go open its tile by
             // hand just to see what's already going.
             val playing = withContext(Dispatchers.IO) { currentlyPlaying(ctx, catalog) }
+            if (!owns(expectedGeneration)) return
             if (playing != null) {
                 openMedia(playing)
             } else {
@@ -340,8 +363,10 @@ object CarServices {
     }
 
     /**
-     * The session ended: unbind the hosted apps and drop their location keep-alive holds. Safe on
-     * every session exit, including a car-initiated drop where no UI teardown runs.
+     * Ends this session: unbind the hosted apps and drop their location keep-alive holds. Only
+     * the owner presenting this generation may tear down; a stale call is refused. The runner
+     * calls this on every car-initiated exit before detaching the owner, so no UI teardown is
+     * needed. App-lifecycle teardown without a session uses [disconnectHostsForShutdown].
      *
      * Audio capture is deliberately left alone here. CarAudio.detach() opens a grace window so a
      * cable that slips or a wireless link that drops briefly can reconnect without the driver
@@ -349,7 +374,15 @@ object CarServices {
      * window. Only an explicit teardown - the disconnect button or the activity being destroyed -
      * calls CarAudio.release(), and the grace timer releases it if no car returns.
      */
-    fun disconnectHosts() {
+    fun disconnectHosts(expectedGeneration: Long) = synchronized(this) {
+        if (!owns(expectedGeneration)) return@synchronized
+        teardownHosts()
+    }
+
+    /** App-lifecycle teardown is deliberately ungated: no car session owns the services then. */
+    fun disconnectHostsForShutdown() = synchronized(this) { teardownHosts() }
+
+    private fun teardownHosts() {
         context?.let { app.seb3thehacker.gearslip.notify.CarMotion.stop(it) }
         runCatching { nav.disconnect() }
         runCatching { media.disconnect() }
@@ -362,6 +395,6 @@ object CarServices {
     /** The app is going away: stop the app-wide listeners as well as the hosted services. */
     fun shutdown() {
         app.seb3thehacker.gearslip.call.CarCalls.stop()
-        disconnectHosts()
+        disconnectHostsForShutdown()
     }
 }
