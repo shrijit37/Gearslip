@@ -468,7 +468,6 @@ class GearslipRunner(
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
-            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
@@ -1934,7 +1933,6 @@ class GearslipRunner(
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
-            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
             app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
