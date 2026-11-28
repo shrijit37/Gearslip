@@ -66,10 +66,11 @@
    Parallel sessions and clean tests remain blocked until those owners move behind a session
    owner too.
 
-6. **The registry has a generation but no swap routing.** `HeadunitSurfaces.generation()` bumps on
-   every install/clear; a `SessionState` pins it at attach and stops publishing after a swap. There
-   is still no multi-surface routing: `SurfaceContract` now refuses a renderer whose version differs,
-   but one surface still owns the screen end to end.
+6. **The registry has a generation and multi-surface routing.** `HeadunitSurfaces.generation()`
+   bumps on every install/clear; a `SessionState` pins it at attach and stops publishing after a
+   swap. `SurfaceContract` refuses a renderer whose version differs, and keyed registrations route
+   focus and input to every surface in one selection. Only the primary surface feeds the single
+   encoder; per-surface frame sources and focus arbitration are still open.
 
 7. **Only encoded frames are accepted by default.** `FrameSource` still requires the plug-in to
    produce H.264 unless it uses the new `SurfaceFrameSource`: the core owns an H.264 encoder, hands
@@ -246,10 +247,11 @@ silently dropped; each names the work that is actually blocking it.
   `CarSensors` and the alert/notification owners are still process-wide. Moving them needs the same
   session-scoped mutation, so parallel sessions and clean tests remain blocked until those refactors
   land.
-- **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
-  the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
-  is pending. Renderers can declare their own key maps (finding 8); multi-surface focus routing
-  is the remaining part of this gap.
+- **Multi-surface routing (Phase 2).** `SurfaceContract` refuses mismatched versions, additional
+  surfaces share one pinned generation, and focus/input/detach reach every registered surface.
+  Renderers can declare their own key maps (finding 8). What remains is per-surface frame sources
+  and focus arbitration between renderers: only the primary surface feeds the single encoder, and
+  choosing which renderer owns the screen needs a product decision.
 - **Encoder-backed pixel frames (Phase 3 / finding 7).** `SurfaceFrameSource` now consumes a
   renderer's pixels into H.264 and shares the placeholder's pure encoder defaults. It is not wired
   to a shipping pixel renderer: that needs a renderer that draws into the encoder's input Surface,
