@@ -1341,7 +1341,8 @@ class GearslipRunner(
             sessionState?.stop()
             // The only renderer installed today is the app's own placeholder; external
             // plug-ins (Phase 5) must be constructed with trusted = false.
-            val state = SessionState(requireNotNull(sessionOwner).generation, trusted = trustedSurface)
+            val owner = sessionOwner ?: return@synchronized
+            val state = SessionState(owner.generation, trusted = trustedSurface)
             state.watchGeneration {
                 val stale = registrationStale()
                 // A swap must also stop the old frame source and detach the old renderer; freezing
@@ -1536,7 +1537,7 @@ class GearslipRunner(
             // The head unit repeats this while it waits for frames; only start once.
             if (!projected) return
             videoStarted = true
-            CarFocus.setExitHandler(requireNotNull(sessionOwner).generation, ::requestNativeFocus)
+            sessionOwner?.let { CarFocus.setExitHandler(it.generation, ::requestNativeFocus) }
             log.i("PHASE A COMPLETE - video focus granted; starting video source")
             startVideoSource()
             surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
