@@ -23,7 +23,11 @@ object CarEnvironment {
     /** The projected frame's real geometry, for anything that has to lay out against it. */
     data class Frame(val width: Int, val height: Int, val densityDpi: Int)
 
-    private val frameFlow = MutableStateFlow(Frame(800, 480, 160))
+    private const val DEFAULT_WIDTH = 800
+    private const val DEFAULT_HEIGHT = 480
+    private const val DEFAULT_DENSITY = 160
+
+    private val frameFlow = MutableStateFlow(Frame(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_DENSITY))
     val frame: StateFlow<Frame> = frameFlow
 
     /** The density the car reported; [frame] carries the one the car UI and its apps draw at. */
@@ -66,6 +70,11 @@ object CarEnvironment {
     /** Pins the session whose callbacks may publish environment values. */
     @Synchronized fun attach(session: EnvironmentSessionState) {
         this.session = session
+        resetSessionValues()
+        // The car's night signal is a property of the car, not of a session: keep it and publish
+        // it again, since the runner suppresses a repeated sensor reading. refresh() is
+        // synchronized, so a handler tick cannot interleave with this reset.
+        refresh()
     }
 
     /** Closes [session] and resets its values; a stale detach cannot reset a newer session. */
@@ -73,14 +82,24 @@ object CarEnvironment {
         if (this.session !== session) return
         session.close()
         this.session = null
-        insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
-        vehicleFlow.value = ""
-        sensorNight = null
-        darkOutsideFlow.value = false
+        resetSessionValues()
+        refresh()
     }
 
+    /** Clears everything a session could write without a generation; one path for both edges. */
+    private fun resetSessionValues() {
+        insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
+        vehicleFlow.value = ""
+        carDensityDpi = DEFAULT_DENSITY
+        frameFlow.value = Frame(DEFAULT_WIDTH, DEFAULT_HEIGHT, CarSettings.effectiveDensity(DEFAULT_DENSITY))
+    }
+
+    /**
+     * With no session attached, only preview/test writes (no generation) are allowed; a caller
+     * presenting a generation must be refused instead of silently bypassing the gate.
+     */
     private fun authorized(expectedGeneration: Long?): Boolean =
-        session?.authorize(expectedGeneration) ?: true
+        session?.authorize(expectedGeneration) ?: (expectedGeneration == null)
 
     @Volatile private var sensorNight: Boolean? = null
     /** Set once the car UI starts; the cluster screen draws with it too. */
@@ -141,7 +160,8 @@ object CarEnvironment {
         handler.removeCallbacks(tick)
     }
 
-    fun refresh() {
+    /** Publishes night state under the same monitor the session transitions use. */
+    @Synchronized fun refresh() {
         darkOutsideFlow.value = when (CarSettings.nightMode.value) {
             NightMode.DAY -> false
             NightMode.NIGHT -> true

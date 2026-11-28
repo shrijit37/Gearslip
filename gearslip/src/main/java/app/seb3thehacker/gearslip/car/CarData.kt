@@ -54,6 +54,8 @@ object CarData {
     /** Pins the session whose generation may publish readings. */
     @Synchronized fun attach(session: VehicleSessionState) {
         this.session = session
+        flow.value = Snapshot()
+        model = null
     }
 
     /** Closes [session] and clears its readings; a stale session cannot clear a newer one. */
@@ -66,11 +68,11 @@ object CarData {
     }
 
     /**
-     * With no session attached, preview and tests may still write, as before. Once a session is
-     * attached, every mutation must present its generation.
+     * With no session attached, only preview/test writes (no generation) are allowed; a caller
+     * presenting a generation must be refused instead of silently bypassing the gate.
      */
     private fun authorized(expectedGeneration: Long?): Boolean =
-        session?.authorize(expectedGeneration) ?: true
+        session?.authorize(expectedGeneration) ?: (expectedGeneration == null)
 
     @Synchronized fun onModel(name: String, year: String, expectedGeneration: Long? = null): Boolean {
         if (!authorized(expectedGeneration)) return false
