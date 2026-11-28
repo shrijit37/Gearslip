@@ -42,7 +42,7 @@
    (`notify/PhoneNavigation.kt`), sensor readings (`car/CarSensors.kt`), hosted-app templates and
    status, the car-app catalog (`host/CustomCarApps.kt`), the alert/toast queues
    (`car/CarAlerts.kt:26`, `car/CarToasts.kt:24`) and the music player's state
-   (`music/playback/MusicPlayer.kt`) are all session state a renderer cannot see. Rebuilding the old
+   are all session state a renderer cannot see. Rebuilding the old
    car UI as a plug-in is impossible without widening this boundary.
 
 4. **Plug-in callbacks are failure-isolated.** `SurfaceGuard` wraps every surface and frame-source
@@ -146,7 +146,7 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 | `CarSensors` | raw vehicle readings | `SensorSessionState` on `SessionOwner`; stable flow, generation-gated writes |
 | `CarServices`, `CarAppConnection`, `CarModels` | nav/browse/media connections, templates, trip state, surface lease, icon bitmaps | Session-scoped host service; pure template models; rasterization in renderer |
 | `CarKeys`, `CarFocus` | key policy, screen keys, focus request (focus owned by `SessionOwner`) | Command/intent layer; plain key codes instead of `KeyEvent` constants |
-| `CarAlerts`, `CarToasts`, `CarNotifications`, `PhoneNavigation`, `MusicPlayer` | queues and overlays waiting for a renderer | Snapshot state; keep timers in core |
+| `CarAlerts`, `CarToasts`, `CarNotifications`, `PhoneNavigation` | queues and overlays waiting for a renderer | Snapshot state; keep timers in core |
 | `CarSettings`, `AppSettings`, `CustomCarApps` | persisted preferences, including audio transport toggles | Settings repository; transport-affecting changes go through commands |
 | `UpdateChecker`, `WirelessLink`, `PermissionActivity` | channels/generation, wireless callbacks, permission results | Stay in the app; add subscriber checks and mirror generation to renderer swaps |
 
