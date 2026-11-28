@@ -9,6 +9,20 @@ package app.seb3thehacker.gearslip.surface
  * placeholder instead of taking the session down with it.
  */
 internal object FrameSources {
+    /**
+     * Convenience for callers that already hold a registry selection; it projects the selected
+     * surface into the bare overload. Trust and generation are not checked here: trust gates the
+     * redacted snapshot and key interception, not frame production, and the runner pins the
+     * generation separately before it attaches.
+     */
+    fun choose(
+        selection: SurfaceSelection,
+        context: SurfaceContext,
+        spec: VideoSpec,
+        fallback: FrameSource,
+        guard: SurfaceGuard? = null,
+    ): FrameSource = choose(selection.surface, context, spec, fallback, guard)
+
     fun choose(
         surface: HeadunitSurface?,
         context: SurfaceContext,

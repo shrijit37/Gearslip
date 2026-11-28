@@ -37,6 +37,7 @@ import app.seb3thehacker.gearslip.surface.pixel.PixelLease
 import app.seb3thehacker.gearslip.surface.pixel.PixelLeaseProvider
 import app.seb3thehacker.gearslip.surface.RedactedFlows
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
+import app.seb3thehacker.gearslip.surface.SurfaceSelection
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.SessionState
 import app.seb3thehacker.gearslip.surface.SessionOwner
@@ -84,6 +85,10 @@ class GearslipRunner(
     selectionGeneration: Long = -1L,
     /** Trust captured with the surface; defaults to redacted when not supplied. */
     selectionTrusted: Boolean = false,
+    /** The registry selection this runner was created from, when the caller has one. */
+    private val selection: SurfaceSelection? = null,
+    /** Pure attach gate, injectable so the stopped/detached decision is testable without a looper. */
+    private val attachGate: (stopped: Boolean, detached: Boolean) -> Boolean = SurfaceDecisions::mayAttach,
 ) {
     private val log = GearslipLog.tagged("PROTO")
     /** A renderer failure is logged and dropped; it never reaches the transport or installer. */
@@ -159,9 +164,9 @@ class GearslipRunner(
     @Volatile private var sessionOwner: SessionOwner? = null
     /** Pinned at construction so a swap during the handshake is detected too. */
     /** Generation captured atomically with the surface this runner was handed. */
-    private val pinnedGeneration: Long =
-        if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
-    private val trustedSurface = selectionTrusted
+    private val pinnedGeneration: Long = selection?.generation
+        ?: if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
+    private val trustedSurface = selection?.trusted ?: selectionTrusted
     /** Bound once per attach and refused once the session is released. */
     @Volatile private var sessionCommands: CommandSink = CommandSink {}
 
@@ -1248,7 +1253,7 @@ class GearslipRunner(
     }
 
     private fun startVideoSource() {
-        if (stopped) return
+        if (!attachGate(stopped, surfaceDetached)) return
         lastKeyframeSentAt = System.currentTimeMillis() // frame #1 is always a keyframe
         val index = selectedConfigIndex ?: 0
         val config = videoConfigs.getOrNull(index)
@@ -1337,7 +1342,7 @@ class GearslipRunner(
         // stop() can land after the entry guard: attach and start under the same lock releaseSurface
         // uses, re-checking stopped so nothing is attached after the surface was torn down.
         synchronized(surfaceLock) {
-            if (stopped || surfaceDetached) return@synchronized
+            if (!attachGate(stopped, surfaceDetached)) return@synchronized
             // One state view per attach: its generation is pinned before any source publishes,
             // so a late collector from a previous session cannot write into this one.
             sessionState?.stop()
@@ -1359,7 +1364,8 @@ class GearslipRunner(
                 surfaceGuard.call("requestSyncFrame") { frameSource?.requestSyncFrame() }
             }
             val source = FrameSources.choose(
-                surface, surfaceContext(), spec,
+                selection ?: SurfaceSelection(surface, pinnedGeneration, trustedSurface),
+                surfaceContext(), spec,
                 PlaceholderFrameSource(width, height, videoFrameRate, wireless),
                 surfaceGuard,
             )
