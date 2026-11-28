@@ -11,18 +11,44 @@ object CarSensors {
     data class Reading(val typeId: Int, val typeName: String, val raw: String, val updatedAtMs: Long)
 
     private val readingsFlow = MutableStateFlow<List<Reading>>(emptyList())
+    /** Stable for all collectors; only writes are gated by the attached session. */
     val readings: StateFlow<List<Reading>> = readingsFlow
+
+    @Volatile private var session: SensorSessionState? = null
+
+    @Synchronized fun attach(session: SensorSessionState) {
+        this.session = session
+        // Nothing may leak from the window where no session was attached.
+        readingsFlow.value = emptyList()
+    }
+
+    @Synchronized fun detach(session: SensorSessionState) {
+        if (this.session !== session) return
+        session.close()
+        this.session = null
+        readingsFlow.value = emptyList()
+    }
+
+    /**
+     * With no session attached, only preview/test writes (no generation) are allowed; a caller
+     * presenting a generation must be refused rather than silently bypassing the gate.
+     */
+    private fun authorized(expectedGeneration: Long?): Boolean =
+        session?.authorize(expectedGeneration) ?: (expectedGeneration == null)
 
     /** Seeds one row per sensor type the head unit advertised, so the screen shows what's on
      * offer even before the first event for it arrives. */
-    fun onDiscovered(types: List<Int>) {
+    @Synchronized fun onDiscovered(types: List<Int>, expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         readingsFlow.value = types.map { id ->
             Reading(id, SensorType.name(id), "(waiting for data)", 0L)
         }
+        return true
     }
 
     /** Each SensorBatch field contains repeated readings of one sensor type. */
-    fun onEvent(body: ByteArray) {
+    @Synchronized fun onEvent(body: ByteArray, expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         val now = System.currentTimeMillis()
         val fields = Wire.fields(body).filter { it.wireType == 2 }
         val byType = fields.groupBy { it.number }
@@ -39,10 +65,13 @@ object CarSensors {
         }
         val existing = readingsFlow.value.associateBy { it.typeId }
         readingsFlow.value = (existing + updated).values.sortedBy { it.typeId }
+        return true
     }
 
-    fun clear() {
+    @Synchronized fun clear(expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         readingsFlow.value = emptyList()
+        return true
     }
 }
 

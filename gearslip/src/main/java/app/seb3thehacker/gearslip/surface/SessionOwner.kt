@@ -1,6 +1,7 @@
 package app.seb3thehacker.gearslip.surface
 
 import app.seb3thehacker.gearslip.car.EnvironmentSessionState
+import app.seb3thehacker.gearslip.car.SensorSessionState
 import app.seb3thehacker.gearslip.car.VehicleSessionState
 import app.seb3thehacker.gearslip.surface.api.SessionPhase
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +27,9 @@ class SessionOwner(val generation: Long) {
 
     /** Vehicle readings belong to this session; stale callbacks cannot rewrite them. */
     val vehicleData = VehicleSessionState(generation)
+
+    /** Raw sensor readings belong to this session; stale batches are refused. */
+    val sensors = SensorSessionState(generation)
 
     /** Environment values belong to this session; stale car callbacks cannot rewrite them. */
     val environment = EnvironmentSessionState(generation)

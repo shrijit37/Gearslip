@@ -264,6 +264,7 @@ class GearslipRunner(
             SessionStatus.detach(previous)
             app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(previous.environment)
+            app.seb3thehacker.gearslip.car.CarSensors.detach(previous.sensors)
         }
         val owner = SessionOwner(SessionGenerations.next())
         sessionOwner = owner
@@ -271,6 +272,7 @@ class GearslipRunner(
         SessionStatus.attach(owner)
         app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
         app.seb3thehacker.gearslip.car.CarEnvironment.attach(owner.environment)
+        app.seb3thehacker.gearslip.car.CarSensors.attach(owner.sensors)
         SessionStatus.connecting("Connected to the head unit", sessionOwner?.generation)
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
@@ -351,7 +353,7 @@ class GearslipRunner(
         CarAudio.openSink = null
         audioLink?.close()
         audioLink = null
-        CarSensors.clear()
+        CarSensors.clear(sessionOwner?.generation)
         app.seb3thehacker.gearslip.car.CarData.clear(sessionOwner?.generation)
         CarMic.current = null
         CarBluetooth.onCarDisconnected()
@@ -371,6 +373,7 @@ class GearslipRunner(
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
+            app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
         }
     }
 
@@ -912,7 +915,7 @@ class GearslipRunner(
         sensorChannelId = sensors.serviceId
         sensorTypes = sensors.types
         log.i("sensor service: channel=${sensors.serviceId} types=${sensors.types}")
-        CarSensors.onDiscovered(sensors.types)
+        CarSensors.onDiscovered(sensors.types, sessionOwner?.generation)
         openChannel(sensors.serviceId)
     }
 
@@ -983,7 +986,7 @@ class GearslipRunner(
                 log.i("<- SensorStartResponse: status=${Protobuf.readInt32Field(body, 1)}")
 
             MSG_SENSOR_EVENT_INDICATION -> {
-                CarSensors.onEvent(body)
+                CarSensors.onEvent(body, sessionOwner?.generation)
                 app.seb3thehacker.gearslip.car.CarData.onEvent(body, sessionOwner?.generation)
                 logSensorEvent(body)
                 onNightSensor(body)
@@ -1848,6 +1851,7 @@ class GearslipRunner(
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
+            app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
         }
         SessionReport.print()
     }
