@@ -357,6 +357,7 @@ class GearslipRunner(
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
             app.seb3thehacker.gearslip.car.CarKeys.detach(previous)
+            app.seb3thehacker.gearslip.car.CarServices.detach(previous)
             app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(previous.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(previous.sensors)
@@ -366,6 +367,7 @@ class GearslipRunner(
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
         app.seb3thehacker.gearslip.car.CarKeys.attach(owner)
+        app.seb3thehacker.gearslip.car.CarServices.attach(owner)
         app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
         app.seb3thehacker.gearslip.car.CarEnvironment.attach(owner.environment)
         app.seb3thehacker.gearslip.car.CarSensors.attach(owner.sensors)
@@ -430,7 +432,7 @@ class GearslipRunner(
             // A car-initiated drop never reaches closeAccessory(), so nobody else would unbind
             // the hosted apps and release their location keep-alive hold. An explicit stop() is
             // handled there synchronously; doing it here too could tear down a newer session.
-            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts()
+            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
             writer.shutdown()
             if (drainWriterOnExit) writer.awaitTermination(2, TimeUnit.SECONDS)
             writer.shutdownNow()
@@ -468,6 +470,7 @@ class GearslipRunner(
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+            app.seb3thehacker.gearslip.car.CarServices.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
@@ -1428,7 +1431,7 @@ class GearslipRunner(
             autostartScope = scope
             autostartJob = scope.launch {
                 try {
-                    CarServices.autostart(frame)
+                    CarServices.autostart(frame, sessionOwner?.generation)
                 } catch (e: CancellationException) {
                     throw e // the session ended; let the cancelled job stay cancelled
                 } catch (e: Throwable) {
@@ -1934,6 +1937,7 @@ class GearslipRunner(
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+            app.seb3thehacker.gearslip.car.CarServices.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)

@@ -14,6 +14,7 @@ import app.seb3thehacker.gearslip.media.CarMedia
 import app.seb3thehacker.gearslip.media.MediaApp
 import app.seb3thehacker.gearslip.media.MediaCatalog
 import app.seb3thehacker.gearslip.notify.GearslipNotificationListener
+import app.seb3thehacker.gearslip.surface.SessionOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,22 @@ import kotlinx.coroutines.withContext
 object CarServices {
 
     private var context: Context? = null
+
+    @Volatile private var session: SessionOwner? = null
+
+    /** Pins the session whose start/teardown may drive the hosted services. */
+    @Synchronized fun attach(owner: SessionOwner) { session = owner }
+
+    /** Closes [owner]'s claim; a stale teardown must not drop a newer session's apps. */
+    @Synchronized fun detach(owner: SessionOwner) {
+        if (session === owner) session = null
+    }
+
+    /**
+     * Session-originated calls present a generation; app-lifecycle calls do not and stay allowed.
+     */
+    internal fun owns(expectedGeneration: Long?): Boolean =
+        expectedGeneration == null || session?.owns(expectedGeneration) == true
 
     /** Buffering counts as playing: an app between songs is about to make sound again. */
     private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
@@ -206,7 +223,8 @@ object CarServices {
     // --- start and stop ------------------------------------------------------------------
 
     /** Brings back whatever was in use last time. Safe to call repeatedly. */
-    suspend fun autostart(frame: CarEnvironment.Frame) {
+    suspend fun autostart(frame: CarEnvironment.Frame, expectedGeneration: Long? = null) {
+        if (!owns(expectedGeneration)) return
         val ctx = context ?: return
         app.seb3thehacker.gearslip.notify.CarMotion.start(ctx)
 
@@ -349,7 +367,8 @@ object CarServices {
      * window. Only an explicit teardown - the disconnect button or the activity being destroyed -
      * calls CarAudio.release(), and the grace timer releases it if no car returns.
      */
-    fun disconnectHosts() {
+    fun disconnectHosts(expectedGeneration: Long? = null) {
+        if (!owns(expectedGeneration)) return
         context?.let { app.seb3thehacker.gearslip.notify.CarMotion.stop(it) }
         runCatching { nav.disconnect() }
         runCatching { media.disconnect() }
