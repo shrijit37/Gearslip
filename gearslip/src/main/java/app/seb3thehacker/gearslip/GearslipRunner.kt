@@ -334,10 +334,6 @@ class GearslipRunner(
         running = false
         cancelAutostart()
         writer.shutdownNow()
-        sessionOwner?.let { owner ->
-            CarFocus.detach(owner)
-            SessionStatus.detach(owner)
-        }
         synchronized(ackLock) { ackLock.notifyAll() } // free an encoder waiting on an ack
         releaseSurface()
         CarAudio.openSink = null
