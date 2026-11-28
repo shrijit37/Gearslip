@@ -57,7 +57,7 @@ class CarEnvironmentSessionTest {
         CarEnvironment.attach(session)
         assertEquals(800, CarEnvironment.frame.value.width)
         assertEquals(480, CarEnvironment.frame.value.height)
-        assertEquals(160, CarEnvironment.frame.value.densityDpi)
+        assertEquals(CarSettings.effectiveDensity(160), CarEnvironment.frame.value.densityDpi)
         CarEnvironment.detach(session)
     }
 

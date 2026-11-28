@@ -23,7 +23,11 @@ object CarEnvironment {
     /** The projected frame's real geometry, for anything that has to lay out against it. */
     data class Frame(val width: Int, val height: Int, val densityDpi: Int)
 
-    private val frameFlow = MutableStateFlow(Frame(800, 480, 160))
+    private const val DEFAULT_WIDTH = 800
+    private const val DEFAULT_HEIGHT = 480
+    private const val DEFAULT_DENSITY = 160
+
+    private val frameFlow = MutableStateFlow(Frame(DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_DENSITY))
     val frame: StateFlow<Frame> = frameFlow
 
     /** The density the car reported; [frame] carries the one the car UI and its apps draw at. */
@@ -66,10 +70,7 @@ object CarEnvironment {
     /** Pins the session whose callbacks may publish environment values. */
     @Synchronized fun attach(session: EnvironmentSessionState) {
         this.session = session
-        insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
-        vehicleFlow.value = ""
-        frameFlow.value = Frame(800, 480, 160)
-        carDensityDpi = 160
+        resetSessionValues()
         // The car's night signal is a property of the car, not of a session: keep it and publish
         // it again, since the runner suppresses a repeated sensor reading. refresh() is
         // synchronized, so a handler tick cannot interleave with this reset.
@@ -81,11 +82,16 @@ object CarEnvironment {
         if (this.session !== session) return
         session.close()
         this.session = null
+        resetSessionValues()
+        refresh()
+    }
+
+    /** Clears everything a session could write without a generation; one path for both edges. */
+    private fun resetSessionValues() {
         insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
         vehicleFlow.value = ""
-        frameFlow.value = Frame(800, 480, 160)
-        carDensityDpi = 160
-        refresh()
+        carDensityDpi = DEFAULT_DENSITY
+        frameFlow.value = Frame(DEFAULT_WIDTH, DEFAULT_HEIGHT, CarSettings.effectiveDensity(DEFAULT_DENSITY))
     }
 
     /**
