@@ -260,12 +260,14 @@ class GearslipRunner(
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
             app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
+            app.seb3thehacker.gearslip.car.CarEnvironment.detach(previous.environment)
         }
         val owner = SessionOwner(SessionGenerations.next())
         sessionOwner = owner
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
         app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
+        app.seb3thehacker.gearslip.car.CarEnvironment.attach(owner.environment)
         SessionStatus.connecting("Connected to the head unit", sessionOwner?.generation)
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
@@ -357,13 +359,14 @@ class GearslipRunner(
         phoneStatus?.stop()
         phoneStatus = null
         lastSensorNight = null
-        CarEnvironment.setSensorNight(null) // back to the clock until a car says otherwise
+        CarEnvironment.setSensorNight(null, sessionOwner?.generation) // back to the clock until a car says otherwise
         CarServices.pausePhoneMedia()
         SessionStatus.disconnected(sessionOwner?.generation)
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
+            app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
         }
     }
 
@@ -675,7 +678,7 @@ class GearslipRunner(
         } else {
             log.i("no vehicle profile matched - default display settings (add one to vehicles.json)")
         }
-        CarEnvironment.setVehicle(profile?.name ?: "Unknown vehicle", profile?.insets ?: Insets.NONE)
+        CarEnvironment.setVehicle(profile?.name ?: "Unknown vehicle", profile?.insets ?: Insets.NONE, sessionOwner?.generation)
         SessionStatus.connecting("Starting video", sessionOwner?.generation)
 
         startVideoChannel(body)
@@ -945,7 +948,7 @@ class GearslipRunner(
         if (isNight != lastSensorNight) {
             lastSensorNight = isNight
             log.i("car says it's ${if (isNight) "night" else "day"}")
-            CarEnvironment.setSensorNight(isNight)
+            CarEnvironment.setSensorNight(isNight, sessionOwner?.generation)
         }
     }
 
@@ -1268,7 +1271,7 @@ class GearslipRunner(
         config.visibleSize()?.let { (w, h) -> SessionReport.carScreen("${w}x$h", config.density) }
         // The frame is shared with hosted car apps: they need its real geometry and density,
         // whether or not anything on the phone is drawing the screen.
-        CarEnvironment.setDisplay(width, height, config.density)
+        CarEnvironment.setDisplay(width, height, config.density, sessionOwner?.generation)
         // Ask for the phone's sound as the screen comes up, not only when a media app opens:
         // the map needs it too. The deleted car UI used to do this on composition; with no UI
         // there is nothing else to ask, and the driver would hear nothing on the car.
@@ -1321,7 +1324,7 @@ class GearslipRunner(
         // The car crops its margins; publish them so any attached surface can keep its content
         // inside the visible frame. A vehicle profile with its own insets takes precedence.
         if (vehicleProfile?.insets.let { it == null || it == Insets.NONE }) {
-            CarEnvironment.setInsets(config.marginInsets())
+            CarEnvironment.setInsets(config.marginInsets(), sessionOwner?.generation)
         }
 
         val spec = VideoSpec(width, height, videoFrameRate, config.density, wireless)
@@ -1786,6 +1789,7 @@ class GearslipRunner(
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
+            app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
         }
         SessionReport.print()
     }

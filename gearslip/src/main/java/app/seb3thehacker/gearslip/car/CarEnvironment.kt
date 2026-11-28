@@ -41,14 +41,46 @@ object CarEnvironment {
     val insets: StateFlow<app.seb3thehacker.gearslip.Insets> = insetsFlow
 
     /** Live adjustment from car Settings; not persisted until saved to the vehicle profile. */
-    fun setInsets(insets: app.seb3thehacker.gearslip.Insets) {
+    @Synchronized fun setInsets(
+        insets: app.seb3thehacker.gearslip.Insets,
+        expectedGeneration: Long? = null,
+    ): Boolean {
+        if (!authorized(expectedGeneration)) return false
         insetsFlow.value = insets
+        return true
     }
 
-    fun setVehicle(name: String, insets: app.seb3thehacker.gearslip.Insets) {
+    @Synchronized fun setVehicle(
+        name: String,
+        insets: app.seb3thehacker.gearslip.Insets,
+        expectedGeneration: Long? = null,
+    ): Boolean {
+        if (!authorized(expectedGeneration)) return false
         vehicleFlow.value = name
         insetsFlow.value = insets
+        return true
     }
+
+    @Volatile private var session: EnvironmentSessionState? = null
+
+    /** Pins the session whose callbacks may publish environment values. */
+    @Synchronized fun attach(session: EnvironmentSessionState) {
+        this.session = session
+    }
+
+    /** Closes [session] and resets its values; a stale detach cannot reset a newer session. */
+    @Synchronized fun detach(session: EnvironmentSessionState) {
+        if (this.session !== session) return
+        session.close()
+        this.session = null
+        insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
+        vehicleFlow.value = ""
+        sensorNight = null
+        darkOutsideFlow.value = false
+    }
+
+    private fun authorized(expectedGeneration: Long?): Boolean =
+        session?.authorize(expectedGeneration) ?: true
 
     @Volatile private var sensorNight: Boolean? = null
     /** Set once the car UI starts; the cluster screen draws with it too. */
@@ -65,15 +97,24 @@ object CarEnvironment {
     }
 
     /** For the AA sensor channel: null goes back to the time-of-day guess. */
-    fun setSensorNight(night: Boolean?) {
+    @Synchronized fun setSensorNight(night: Boolean?, expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         sensorNight = night
         refresh()
+        return true
     }
 
-    fun setDisplay(width: Int, height: Int, densityDpi: Int) {
+    @Synchronized fun setDisplay(
+        width: Int,
+        height: Int,
+        densityDpi: Int,
+        expectedGeneration: Long? = null,
+    ): Boolean {
+        if (!authorized(expectedGeneration)) return false
         carDensityDpi = densityDpi
         val dpi = CarSettings.effectiveDensity(densityDpi)
         frameFlow.value = Frame(width, height, dpi)
+        return true
     }
 
     /**
