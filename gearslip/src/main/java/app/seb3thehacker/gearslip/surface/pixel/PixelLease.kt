@@ -8,8 +8,8 @@ import app.seb3thehacker.gearslip.surface.VideoSpec
  *
  * This is the one surface-layer type allowed to name `android.view.Surface`: it is not a UI
  * hierarchy type, and the car-app host needs the same lease for templated navigation apps. The
- * renderer draws into [surface]; an encoder-backed frame source that consumes those pixels is
- * still pending, so no pixels are published today.
+ * renderer draws into [surface]. A renderer can now use [SurfaceFrameSource] to have those pixels
+ * encoded for the car's video channel; the core still owns bitrate and keyframe policy.
  */
 data class PixelLease(
     val surface: Surface,

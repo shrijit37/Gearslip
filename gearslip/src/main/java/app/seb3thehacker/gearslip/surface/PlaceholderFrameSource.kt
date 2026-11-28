@@ -41,19 +41,19 @@ class PlaceholderFrameSource(
 
     override fun start(output: FrameOutput) {
         this.output = output
-        val level = levelFor(width, height, frameRate)
-        val bitRate = defaultBitRate(width, height, frameRate, level).let {
-            if (wireless) (it * WIRELESS_SHARE).toInt().coerceAtMost(WIRELESS_MAX_BIT_RATE) else it
+        val level = FrameEncoderDefaults.levelFor(width, height, frameRate)
+        val bitRate = FrameEncoderDefaults.defaultBitRate(width, height, frameRate, level).let {
+            if (wireless) FrameEncoderDefaults.wirelessBitRate(it) else it
         }
         fullBitRate = bitRate
         this.bitRate = bitRate
-        fun format(tuned: Boolean) = MediaFormat.createVideoFormat(MIME, width, height).apply {
+        fun format(tuned: Boolean) = MediaFormat.createVideoFormat(FrameEncoderDefaults.MIME, width, height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
             setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
             setInteger(MediaFormat.KEY_FRAME_RATE, frameRate)
             // Drops already ask for a fresh keyframe, so a long interval costs nothing in recovery
             // and spares the link a big frame every second.
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL_S)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, FrameEncoderDefaults.I_FRAME_INTERVAL_S)
             setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline)
             setInteger(MediaFormat.KEY_LEVEL, level.codecLevel)
             if (tuned) {
@@ -64,14 +64,14 @@ class PlaceholderFrameSource(
             }
         }
 
-        var encoder = MediaCodec.createEncoderByType(MIME)
+        var encoder = MediaCodec.createEncoderByType(FrameEncoderDefaults.MIME)
         try {
             encoder.configure(format(tuned = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         } catch (e: Exception) {
             // Some encoders refuse a hint they don't know. The plain format is what always worked.
             log.w("encoder refused the tuned format (${e.message}) - using the plain one")
             encoder.release()
-            encoder = MediaCodec.createEncoderByType(MIME)
+            encoder = MediaCodec.createEncoderByType(FrameEncoderDefaults.MIME)
             encoder.configure(format(tuned = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         }
         encoder.start()
@@ -138,7 +138,7 @@ class PlaceholderFrameSource(
         var nextFrameAtNs = System.nanoTime()
 
         while (running) {
-            val inIndex = encoder.dequeueInputBuffer(TIMEOUT_US)
+            val inIndex = encoder.dequeueInputBuffer(FrameEncoderDefaults.TIMEOUT_US)
             if (inIndex >= 0) {
                 // Space submissions by wall time, not by how fast the codec calls return:
                 // PTS runs from frameIndex, so submitting ahead of the clock builds latency.
@@ -158,7 +158,7 @@ class PlaceholderFrameSource(
                 nextFrameAtNs = maxOf(nextFrameAtNs + frameIntervalNs, System.nanoTime())
             }
 
-            var outIndex = encoder.dequeueOutputBuffer(info, TIMEOUT_US)
+            var outIndex = encoder.dequeueOutputBuffer(info, FrameEncoderDefaults.TIMEOUT_US)
             while (outIndex >= 0) {
                 val buffer = encoder.getOutputBuffer(outIndex)
                 if (buffer != null && info.size > 0) {
@@ -232,55 +232,8 @@ class PlaceholderFrameSource(
         }
     }
 
+    /** (Y, Cb, Cr) - white, yellow, cyan, green, magenta, red, blue. */
     private companion object {
-        const val MIME = MediaFormat.MIMETYPE_VIDEO_AVC
-        const val TIMEOUT_US = 10_000L
-
-        /**
-         * 800x480 at 30fps gets 8 Mbps: about the most that size can show, enough that a moving
-         * video in the browser stays sharp. Bigger screens get more, but less than in proportion,
-         * since large frames compress better: bitrate grows with pixels^0.75. 60fps gets 1.5x,
-         * because frames that close together are mostly alike.
-         */
-        const val BASE_BIT_RATE = 8_000_000.0
-        const val BASE_PIXELS = 800.0 * 480
-        /** No car's decoder is asked for more than this, whatever its level allows. */
-        const val MAX_BIT_RATE = 25_000_000
-
-        /**
-         * The H.264 levels a car screen can need, smallest first: macroblocks a second each
-         * decodes, and the Baseline bitrate it must handle. The encoder declares the smallest
-         * that fits, and the bitrate stays within it, so a car decoder isn't asked for more than
-         * the level it was told about.
-         */
-        enum class Level(val label: String, val codecLevel: Int, val macroblocksPerSecond: Int, val maxBitRate: Int) {
-            L31("3.1", MediaCodecInfo.CodecProfileLevel.AVCLevel31, 108_000, 14_000_000),
-            L32("3.2", MediaCodecInfo.CodecProfileLevel.AVCLevel32, 216_000, 20_000_000),
-            L4("4", MediaCodecInfo.CodecProfileLevel.AVCLevel4, 245_760, 20_000_000),
-            L42("4.2", MediaCodecInfo.CodecProfileLevel.AVCLevel42, 522_240, 50_000_000),
-        }
-
-        fun levelFor(width: Int, height: Int, frameRate: Int): Level {
-            val perSecond = ((width + 15) / 16) * ((height + 15) / 16) * frameRate
-            return Level.entries.firstOrNull { perSecond <= it.macroblocksPerSecond } ?: Level.L42
-        }
-
-        fun defaultBitRate(width: Int, height: Int, frameRate: Int, level: Level): Int {
-            val size = Math.pow(width.toDouble() * height / BASE_PIXELS, 0.75)
-            val rate = if (frameRate > 30) 1.5 else 1.0
-            return (BASE_BIT_RATE * size * rate).toInt().coerceAtMost(minOf(level.maxBitRate, MAX_BIT_RATE))
-        }
-        /**
-         * A car's Wi-Fi is shared, noisy and far slower than its nominal rate, and the sound rides
-         * the same link behind the video. Real Android Auto sends a few Mbps wirelessly; at the
-         * cable rate (15-20 Mbps for 720p) a laptop hotspot fell seconds behind and the music
-         * cut in and out. 720p30 comes out near 5.4 Mbps.
-         */
-        const val WIRELESS_SHARE = 0.35
-        const val WIRELESS_MAX_BIT_RATE = 8_000_000
-        const val I_FRAME_INTERVAL_S = 5
-
-        /** (Y, Cb, Cr) - white, yellow, cyan, green, magenta, red, blue. */
         val BAR_COLOURS = listOf(
             Triple(180, 128, 128),
             Triple(162, 44, 142),
