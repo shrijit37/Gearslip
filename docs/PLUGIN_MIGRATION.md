@@ -143,7 +143,7 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 
 ## Phased plan
 
-Each phase ends with a green `./gradlew :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
+Each phase ends with a green `./gradlew :core-api:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
 and a docs update. Do not combine phases into one large PR.
 
 ### Phase 0 — Freeze the boundary (no behavior change) — **done**

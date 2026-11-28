@@ -34,7 +34,7 @@ reconnect to a car. Treat the following as invariants.
 
 - Unit tests for selection/decision logic belong in `gearslip/src/test/.../update/` and must stay
   pure JVM tests (no Android stubs).
-- **Only build or test when the change can affect the build.** Run the full check — both tasks in
+- **Only build or test when the change can affect the build.** Run the full check — all three tasks in
   **one** invocation, `./gradlew :core-api:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon` —
   when Kotlin sources, resources, `build.gradle.kts`, `gradle.properties`, the Gradle wrapper or
   dependency versions changed, or when submitting an updater code change. Same coverage as two
