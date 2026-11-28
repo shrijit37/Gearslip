@@ -88,6 +88,12 @@ object HeadunitSurfaces {
             GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
             return@synchronized false
         }
+        // Two keys for one instance would deliver every callback twice; replacing a key would
+        // silently drop the old renderer. Callers must clear one key before reusing it.
+        if (extras.containsKey(key) || extras.values.any { it.first === surface } || installed === surface) {
+            GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
+            return@synchronized false
+        }
         extras[key] = surface to trust
         generationCounter.incrementAndGet()
         true
@@ -137,20 +143,25 @@ object HeadunitSurfaces {
             produced != null -> produced
             else -> installed
         }
-        val changed = generationCounter.get() != capturedGeneration ||
-            (trust == SurfaceTrust.TRUSTED) != capturedTrusted
-        // A reentrant registration invalidates this selection; fail closed.
+        val freshGeneration = generationCounter.get()
+        val freshExtras = extras.toList()
+        // A reentrant change to one extra must not throw away the primary surface or the other
+        // extras: scope the invalidation to the slots that actually changed.
+        val extrasChanged = freshExtras != capturedExtras
+        val generationChanged = freshGeneration != capturedGeneration
+        val primaryChanged = (trust == SurfaceTrust.TRUSTED) != capturedTrusted ||
+            (generationChanged && !extrasChanged)
         SurfaceSelection(
-            surface = if (changed) null else surface,
-            generation = if (changed) generationCounter.get() else capturedGeneration,
+            surface = if (primaryChanged) null else surface,
+            generation = freshGeneration,
             // No surface means headless and untrusted, even when the factory was trusted.
-            trusted = !changed && capturedTrusted && surface != null,
-            others = if (changed) emptyList() else capturedExtras.map { (key, registered) ->
+            trusted = !primaryChanged && capturedTrusted && surface != null,
+            others = freshExtras.map { (key, registered) ->
                 SurfaceRegistration(
                     id = key,
                     surface = registered.first,
                     trusted = registered.second == SurfaceTrust.TRUSTED,
-                    generation = capturedGeneration,
+                    generation = freshGeneration,
                 )
             },
         )

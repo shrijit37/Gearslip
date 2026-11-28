@@ -209,17 +209,16 @@ class GearslipRunner(
     /** Attaches additional surfaces once per session; the primary's source stays the encoder. */
     private fun attachAdditionalSurfaces(spec: VideoSpec) {
         for (registration in surfaces.drop(1)) {
-            if (registrationStale()) return
+            if (registrationStale()) continue
             // Each renderer gets a context built with its own trust, not the primary's bit.
-            val provided = surfaceGuard.callValue("attach", null) {
-                registration.surface.attach(surfaceContext(registration.trusted), spec)
+            var provided: FrameSource? = null
+            surfaceGuard.call("attach") {
+                provided = registration.surface.attach(surfaceContext(registration.trusted), spec)
             }
-            if (registrationStale()) {
-                provided?.let { source -> surfaceGuard.call("discardedFrameSource.stop") { source.stop() } }
-                return
-            }
-            // Only one frame source feeds the car: discard anything an extra tries to supply.
-            if (provided != null) surfaceGuard.call("discardedFrameSource.stop") { provided.stop() }
+            // One frame source feeds the car. Even a throwing attach may have created one; stop it
+            // instead of losing the reference, and keep trying the remaining registrations.
+            val source = provided
+            if (source != null) surfaceGuard.call("discardedFrameSource.stop") { source.stop() }
         }
     }
 
@@ -1574,7 +1573,11 @@ class GearslipRunner(
         override val carData = if (trusted) CarData.state else RedactedFlows.carData(CarData.state)
         override val vehicle = if (trusted) CarEnvironment.vehicle else RedactedFlows.vehicle(CarEnvironment.vehicle)
         // Resolve on access: a re-attach must never leave a renderer holding a cancelled flow.
-        override val snapshot get() = sessionState?.snapshot ?: super.snapshot
+        // `sessionState` was built with the primary's trust; a context for another surface must
+        // redact its own view so a trusted extra is not starved and an untrusted one not overfed.
+        override val snapshot get() =
+            if (trusted) sessionState?.snapshot ?: super.snapshot
+            else RedactedFlows.snapshot(sessionState?.snapshot ?: super.snapshot)
         // An untrusted renderer gets the no-op sink; it cannot change audio routing or focus.
         // Per-session authority: the global sink is only reachable while this session is live.
         override val commandSink get() = CommandSink { command ->
