@@ -33,7 +33,7 @@ object AppCommands {
         exitGeneration: () -> Long = { CarFocus.currentGeneration },
     ) = SurfaceCommands(
         setAudioTransport = { CarSettings.setPipeAudio(it) },
-        exitToCar = { CarFocus.exitToCar(exitGeneration) },
+        exitToCar = { CarFocus.exitToCar(exitGeneration()) },
         requestFocus = { _ ->
             // Deliberately ignored, with a log: focus follows the car's video-focus messages.
             // Letting a renderer write CarFocus.projected contradicts the head unit's own state.
