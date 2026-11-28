@@ -45,6 +45,10 @@ object HeadunitSurfaces {
     /** Extra surfaces keyed by a stable id. The primary slot above stays the first surface. */
     private val extras = LinkedHashMap<String, Pair<HeadunitSurface, SurfaceTrust>>()
 
+    /** A renderer must not be registered twice: that would double-deliver every callback. */
+    private fun isDuplicate(surface: HeadunitSurface): Boolean =
+        installed === surface || extras.values.any { it.first === surface }
+
     /** Monotonic identity of the current registration. */
     fun generation(): Long = generationCounter.get()
 
@@ -57,6 +61,10 @@ object HeadunitSurfaces {
 
     /** Returns false when the surface declares an unsupported contract version. */
     fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (surface != null && isDuplicate(surface)) {
+            GearslipLog.w("surface: refusing duplicate primary registration for ${surface.id}")
+            return@synchronized false
+        }
         if (surface != null && !SurfaceContract.accepts(surface.version)) {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
             return@synchronized false
@@ -84,13 +92,13 @@ object HeadunitSurfaces {
         }
         // Two keys for one instance would deliver every callback twice; replacing a key would
         // silently drop the old renderer's resources. Callers must clear one key before reusing it.
-        if (extras.containsKey(key) || extras.values.any { it.first === surface } || installed === surface) {
+        if (extras.containsKey(key) || isDuplicate(surface)) {
             GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
             return@synchronized false
         }
         // Two keys for one instance would deliver every callback twice; replacing a key would
         // silently drop the old renderer. Callers must clear one key before reusing it.
-        if (extras.containsKey(key) || extras.values.any { it.first === surface } || installed === surface) {
+        if (extras.containsKey(key) || isDuplicate(surface)) {
             GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
             return@synchronized false
         }

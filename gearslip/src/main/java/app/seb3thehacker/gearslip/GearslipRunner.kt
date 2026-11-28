@@ -214,8 +214,14 @@ class GearslipRunner(
             if (index == primaryIndex || registrationStale()) continue
             // Each renderer gets a context built with its own trust, not the primary's bit.
             var provided: FrameSource? = null
-            surfaceGuard.call("attach") {
+            val attached = surfaceGuard.callValue("attach", false) {
                 provided = registration.surface.attach(surfaceContext(registration.trusted), spec)
+                true
+            }
+            if (!attached) {
+                // A failed attach may still have allocated resources; detach is the contract's
+                // cleanup hook. Contain that call too and keep trying the remaining registrations.
+                surfaceGuard.call("failedAttach.detach") { registration.surface.detach() }
             }
             // One frame source feeds the car. Even a throwing attach may have created one; stop it
             // instead of losing the reference, and keep trying the remaining registrations.
@@ -1468,7 +1474,9 @@ class GearslipRunner(
             // The only renderer installed today is the app's own placeholder; external
             // plug-ins (Phase 5) must be constructed with trusted = false.
             val owner = sessionOwner ?: return@synchronized
-            val state = SessionState(owner.generation, trusted = trustedSurface)
+            // Keep the session snapshot complete; each SurfaceContext redacts its own view
+            // according to the trust of the surface receiving it.
+            val state = SessionState(owner.generation, trusted = true)
             state.watchGeneration {
                 val stale = registrationStale()
                 // A swap must also stop the old frame source and detach the old renderer; freezing
