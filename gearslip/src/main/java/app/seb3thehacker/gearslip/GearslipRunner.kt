@@ -27,10 +27,13 @@ import app.seb3thehacker.gearslip.protocol.InputProtocol
 import app.seb3thehacker.gearslip.protocol.TouchPoint
 import app.seb3thehacker.gearslip.surface.AppCommands
 import app.seb3thehacker.gearslip.surface.api.CommandSink
+import app.seb3thehacker.gearslip.surface.api.KeyMap
 import app.seb3thehacker.gearslip.surface.FrameOutput
 import app.seb3thehacker.gearslip.surface.FrameSources
 import app.seb3thehacker.gearslip.surface.FrameSource
 import app.seb3thehacker.gearslip.surface.HeadunitSurface
+import app.seb3thehacker.gearslip.surface.KeyBindingRequest
+import app.seb3thehacker.gearslip.surface.KeyRouting
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.PlaceholderFrameSource
 import app.seb3thehacker.gearslip.surface.pixel.PixelLease
@@ -339,6 +342,7 @@ class GearslipRunner(
 
     fun stop() {
         stopped = true
+        inputChannelOpen = false
         running = false
         cancelAutostart()
         writer.shutdownNow()
@@ -1022,7 +1026,10 @@ class GearslipRunner(
             MSG_CHANNEL_OPEN_RESPONSE -> {
                 val status = Protobuf.readInt32Field(body, 1)
                 log.i("<- ChannelOpenResponse (input): status=$status")
-                if (status == 0) sendKeyBinding()
+                if (status == 0) {
+                    inputChannelOpen = true
+                    sendKeyBinding()
+                }
             }
 
             MSG_KEY_BINDING_RESPONSE ->
@@ -1079,6 +1086,9 @@ class GearslipRunner(
         }
     }
 
+    /** True after the input channel's ChannelOpenResponse reported success; cleared by [stop]. */
+    @Volatile private var inputChannelOpen = false
+
     /**
      * Asks the head unit to forward its buttons. Many units send nothing from the steering wheel
      * until the phone names the keys it wants. What the unit offered is asked for; a unit that
@@ -1087,11 +1097,38 @@ class GearslipRunner(
      *   KeyBindingRequest { repeated int32 keycodes = 1 [packed = true]; }
      */
     private fun sendKeyBinding() {
-        val keycodes = inputKeycodes.ifEmpty { CarKeys.WANTED }
+        // Only an accepted input channel in a live session may receive a privileged key request.
+        if (inputChannelId < 0 || !inputChannelOpen || !attachGate(stopped, surfaceDetached)) return
+        // A renderer cannot receive a key the car was never asked to send. keyMap() is guarded and
+        // the registration is re-checked just like at dispatch time.
+        val advertised = inputKeycodes
+        val coreDefaults = if (advertised.isEmpty()) CarKeys.WANTED else emptyList()
+        val declared = surface?.let { current ->
+            if (registrationStale()) return@let null
+            val map = surfaceGuard.callValue("keyMap", null) {
+                // Copy inside the guard: a plug-in can return a Map whose accessor throws.
+                if (SurfaceCapability.KEYS in current.capabilities) {
+                    current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
+                } else null
+            }
+            // keyMap() is plug-in code: a reentrant swap during the call invalidates its answer.
+            if (registrationStale()) null else map
+        }
+        val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, trustedSurface)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
-        send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
-        log.i("-> KeyBindingRequest(keycodes=$keycodes)")
+        // The renderer may have been swapped while the plug-in callback and the packing ran. Hold
+        // the same lock releaseSurface() uses so the final check and the send cannot interleave.
+        synchronized(surfaceLock) {
+            // Re-check every live-session condition under the lock that releaseSurface() uses, so
+            // a stop, detach or registry swap cannot slip in between the guard and the privileged
+            // send. Log only after the send actually happened.
+            if (registrationStale() || stopped || surfaceDetached || !inputChannelOpen ||
+                !attachGate(stopped, surfaceDetached)
+            ) return@synchronized
+            send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
+            log.i("-> KeyBindingRequest(keycodes=$keycodes)")
+        }
     }
 
     /**
@@ -1108,18 +1145,36 @@ class GearslipRunner(
             val down = Wire.varint(fields, 2) == 1L
             val longPress = Wire.varint(fields, 4) == 1L
             log.i("<- key event: keycode=$keycode ${if (down) "down" else "up"}${if (longPress) " long" else ""}")
-            // Only a trusted renderer may consume a hard key. An untrusted one can still observe
-            // the edge, but must never suppress core call/media/screen handling.
-            // Always deliver the edge to the surface; only a trusted one may consume it.
-            val handled = surface?.let { current ->
-                if (registrationStale()) return@let false
-                surfaceGuard.callValue("onKey", false) {
-                    SurfaceCapability.KEYS in current.capabilities &&
-                        current.onKey(keycode, down, longPress)
+            // A renderer may declare its own key map; the pure router decides which keys it sees
+            // and which ones the core keeps. keyMap() is plug-in code, so it is guarded too.
+            val keyMap = surface?.let { current ->
+                if (registrationStale()) return@let null
+                val map = surfaceGuard.callValue("keyMap", null) {
+                    if (SurfaceCapability.KEYS in current.capabilities) {
+                        current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
+                    } else null
                 }
-            } ?: false
-            val consumed = trustedSurface && handled
-            if (!consumed && !CarKeys.onKey(keycode, down, longPress) && down) {
+                if (registrationStale()) null else map
+            }
+            // The pure router is authoritative: ask it first whether the renderer sees the key,
+            // then feed the actual result back for the consume decision.
+            val delivery = KeyRouting.decide(keycode, trustedSurface, keyMap, handledBySurface = false)
+            val handled = if (delivery.deliverToSurface) {
+                surface?.let { current ->
+                    if (registrationStale()) return@let false
+                    surfaceGuard.callValue("onKey", false) {
+                        SurfaceCapability.KEYS in current.capabilities &&
+                            current.onKey(keycode, down, longPress)
+                    }
+                } ?: false
+            } else {
+                false
+            }
+            // onKey() is plug-in code too: a reentrant swap during the call must not let the old
+            // renderer's handled result suppress the newer session's core key policy.
+            val freshHandled = if (registrationStale()) false else handled
+            val routing = KeyRouting.decide(keycode, trustedSurface, keyMap, freshHandled)
+            if (routing.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
                 log.i("unhandled keycode=$keycode")
             }
         }
@@ -1551,6 +1606,9 @@ class GearslipRunner(
             sessionOwner?.let { CarFocus.setExitHandler(it.generation, ::requestNativeFocus) }
             log.i("PHASE A COMPLETE - video focus granted; starting video source")
             startVideoSource()
+            // The renderer may only know its final key map after attach(); ask the car again so a
+            // declaration made during attach takes effect end to end.
+            sendKeyBinding()
             surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
             return
         }

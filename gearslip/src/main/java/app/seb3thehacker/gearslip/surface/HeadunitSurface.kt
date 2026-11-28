@@ -1,6 +1,7 @@
 package app.seb3thehacker.gearslip.surface
 
 import app.seb3thehacker.gearslip.protocol.TouchPoint
+import app.seb3thehacker.gearslip.surface.api.KeyMap
 import app.seb3thehacker.gearslip.surface.pixel.PixelLeaseProvider
 
 /** What a surface can accept, declared up front so the core never assumes a renderer exists. */
@@ -30,7 +31,7 @@ enum class SurfaceCapability {
  * must dispatch to their own main thread; the core deliberately knows nothing about handlers.
  */
 interface HeadunitSurface {
-    /** Contract version for a future negotiation step; no refusal logic exists yet. */
+    /** Contract version; `HeadunitSurfaces` refuses a different value at install and selection. */
     val version: Int get() = 1
 
     val id: String
@@ -63,4 +64,10 @@ interface HeadunitSurface {
 
     /** One rotary-knob click; positive turns clockwise. */
     fun onRotate(delta: Int) {}
+
+    /**
+     * Optional per-renderer key map. The default keeps legacy routing: every key is offered to
+     * the surface, and only a trusted surface can consume one.
+     */
+    fun keyMap(): KeyMap? = null
 }

@@ -5,6 +5,9 @@ import app.seb3thehacker.gearslip.car.CarKeys
 import app.seb3thehacker.gearslip.GearslipRunner
 import app.seb3thehacker.gearslip.SelfSignedCert
 import app.seb3thehacker.gearslip.Protobuf
+import app.seb3thehacker.gearslip.surface.api.KeyAction
+import app.seb3thehacker.gearslip.surface.api.KeyCodes
+import app.seb3thehacker.gearslip.surface.api.KeyMap
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -106,6 +109,29 @@ class SurfaceForwardingTest {
             invoke(runner, "onKeyEvent", keyEvent())
             delay(50)
             assertEquals(1, surface.keys.size)
+            assertTrue(CarKeys.ScreenKey.BACK in seen)
+        } finally {
+            collector.cancel()
+            runner.stop()
+        }
+    }
+
+    @Test fun `a renderer key map can hand a key back to the core`() = runBlocking {
+        val surface = FakeSurface(setOf(SurfaceCapability.KEYS)).apply {
+            consumeKeys = true
+            setKeyMap(KeyMap(mapOf(KeyCodes.BACK to KeyAction.CORE)))
+        }
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = surface, selectionTrusted = true,
+        )
+        val seen = mutableListOf<CarKeys.ScreenKey>()
+        val collector = launch { CarKeys.screenKeys.collect { seen += it } }
+        try {
+            yield()
+            invoke(runner, "onKeyEvent", keyEvent())
+            delay(50)
+            assertEquals(0, surface.keys.size) // CORE means the renderer is not offered the key
             assertTrue(CarKeys.ScreenKey.BACK in seen)
         } finally {
             collector.cancel()

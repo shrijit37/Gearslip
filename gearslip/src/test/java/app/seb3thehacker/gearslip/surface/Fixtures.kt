@@ -5,6 +5,7 @@ import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.car.CarData
 import app.seb3thehacker.gearslip.car.CarEnvironment
 import app.seb3thehacker.gearslip.protocol.TouchPoint
+import app.seb3thehacker.gearslip.surface.api.KeyMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 
@@ -59,6 +60,12 @@ class FakeSurface(
 
     /** When true, a trusted runner keeps the key from the core handler. */
     var consumeKeys = false
+    var keyMap: KeyMap? = null
+        private set
+
+    fun setKeyMap(map: KeyMap?) { keyMap = map }
+
+    override fun keyMap(): KeyMap? = keyMap
 
     override fun onKey(keyCode: Int, down: Boolean, longPress: Boolean): Boolean {
         keys += Triple(keyCode, down, longPress)

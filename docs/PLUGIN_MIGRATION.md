@@ -82,8 +82,9 @@
    the session-owned command layer.
    Keycodes are now plain `surface/api/KeyCodes.kt` integers in the core and the plug-in contract;
    `CarMedia` still builds a `KeyEvent` only for the Android media-session Intent it must send.
-   `HeadunitSurface.onKey` can now consume a key before core acts on it; per-renderer custom key
-   maps are still pending.
+   `HeadunitSurface.onKey` can now consume a key before core acts on it, and a renderer may return a
+   `KeyMap` with `CONSUME`/`CORE` actions per plain key code; the bound key request only grants
+   untrusted renderers keys the car advertised or core already wants.
 
 9. **Isolation is not build-enforced.** Everything is in one module;
    `gearslip/build.gradle.kts:239-244` declares Compose alongside protocol dependencies. Phase 0
@@ -247,7 +248,8 @@ silently dropped; each names the work that is actually blocking it.
   land.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
   the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
-  is pending, and renderers cannot supply their own key maps (finding 8).
+  is pending. Renderers can declare their own key maps (finding 8); multi-surface focus routing
+  is the remaining part of this gap.
 - **Encoder-backed pixel frames (Phase 3 / finding 7).** `SurfaceFrameSource` now consumes a
   renderer's pixels into H.264 and shares the placeholder's pure encoder defaults. It is not wired
   to a shipping pixel renderer: that needs a renderer that draws into the encoder's input Surface,
