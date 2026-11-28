@@ -40,9 +40,8 @@
    `GearslipRunner.kt:1241-1249`. Media playback (`media/CarMediaStatus.kt`), calls
    (`call/CarPhoneStatus.kt`), notifications (`notify/CarNotifications.kt`), navigation turns
    (`notify/PhoneNavigation.kt`), sensor readings (`car/CarSensors.kt`), hosted-app templates and
-   status, the car-app catalog (`host/CustomCarApps.kt`), the alert/toast queues
-   (`car/CarAlerts.kt:26`, `car/CarToasts.kt:24`) and the music player's state
-   are all session state a renderer cannot see. Rebuilding the old
+   status, the car-app catalog (`host/CustomCarApps.kt`) and the alert/toast queues
+   (`car/CarAlerts.kt:26`, `car/CarToasts.kt:24`) are all session state a renderer cannot see. Rebuilding the old
    car UI as a plug-in is impossible without widening this boundary.
 
 4. **Plug-in callbacks are failure-isolated.** `SurfaceGuard` wraps every surface and frame-source
@@ -60,7 +59,7 @@
    `VehicleSessionState`, `CarEnvironment` through an `EnvironmentSessionState` and `CarSensors`
    through a `SensorSessionState`, all owned by `SessionOwner`, so stale car callbacks are refused
    too. `CarServices`, `CarKeys`, the alert/toast objects, `CarNotifications`, `PhoneNavigation`,
-   `MusicPlayer`, `LocationKeepAlive` and the wireless callback holders are still shared across
+   `LocationKeepAlive` and the wireless callback holders are still shared across
    sessions. Their
    mutators remain public, and `CarSettings.setPipeAudio()` still reaches the audio transport.
    Parallel sessions and clean tests remain blocked until those owners move behind a session
