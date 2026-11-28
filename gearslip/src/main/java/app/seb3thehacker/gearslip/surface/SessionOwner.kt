@@ -32,13 +32,13 @@ class SessionOwner(val generation: Long) {
     private val _rejected = MutableStateFlow(0)
     val rejected: StateFlow<Int> = _rejected.asStateFlow()
 
-    fun setPhase(expectedGeneration: Long, phase: SessionPhase): Boolean {
+    @Synchronized fun setPhase(expectedGeneration: Long, phase: SessionPhase): Boolean {
         if (!authorized(expectedGeneration)) return false
         _phase.value = phase
         return true
     }
 
-    fun setProjected(expectedGeneration: Long, projected: Boolean): Boolean {
+    @Synchronized fun setProjected(expectedGeneration: Long, projected: Boolean): Boolean {
         if (!authorized(expectedGeneration)) return false
         _projected.value = projected
         return true
@@ -47,7 +47,7 @@ class SessionOwner(val generation: Long) {
     @Volatile private var exitHandler: (() -> Unit)? = null
 
     /** Installs the core's exit-to-car handler for this session only. */
-    fun setExitHandler(expectedGeneration: Long, handler: (() -> Unit)?) {
+    @Synchronized fun setExitHandler(expectedGeneration: Long, handler: (() -> Unit)?) {
         if (authorized(expectedGeneration)) exitHandler = handler
     }
 

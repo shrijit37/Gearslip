@@ -22,12 +22,9 @@ object SessionStatus {
     enum class Link { CABLE, WIRELESS }
 
     @Volatile private var owner: SessionOwner? = null
-    @Volatile private var pinnedGeneration = -1L
-
     /** Makes [owner] the authoritative phase owner for this session. */
     fun attach(owner: SessionOwner) {
         this.owner = owner
-        pinnedGeneration = owner.generation
     }
 
     /** Closes the owner at session end; later phase writes from it are refused. */
@@ -35,7 +32,6 @@ object SessionStatus {
         if (this.owner === owner) {
             owner.close()
             this.owner = null
-            pinnedGeneration = -1L
         }
     }
 
@@ -44,8 +40,10 @@ object SessionStatus {
      * attached (phone-screen errors before a session starts) the UI snapshot is still published.
      */
     private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean {
-        val current = owner ?: return true // phone-screen failures before any session attached
-        val expected = expectedGeneration ?: return false
+        // Phone-screen errors have no session generation; they still belong on the UI snapshot even
+        // while a session is attached, but they do not claim to advance session-owned phase.
+        val current = owner ?: return true
+        val expected = expectedGeneration ?: return true
         return current.setPhase(expected, phase)
     }
 

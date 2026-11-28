@@ -155,7 +155,6 @@ class GearslipRunner(
     @Volatile private var pixelProvider: PixelLeaseProvider? = null
     @Volatile private var pixelDetached = false
     @Volatile private var pixelReleased = false
-    /** Monotonic per-runner generation: the wall clock can repeat or move backwards. */
     /** The one owner of this session's mutable phase/focus state. */
     @Volatile private var sessionOwner: SessionOwner? = null
     /** Pinned at construction so a swap during the handshake is detected too. */
