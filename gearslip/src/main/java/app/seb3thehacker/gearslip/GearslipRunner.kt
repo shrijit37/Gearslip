@@ -398,10 +398,7 @@ class GearslipRunner(
                 if (stopped) return
                 if (read < 0) {
                     log.w("head unit closed the connection (EOF) while in state $state")
-                    // Unbind the hosted apps while this session still owns them; reportDisconnect()
-                    // detaches the owner and must come after the gated teardown.
-                    if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
-                    reportDisconnect()
+                    reportDisconnect(owner)
                     return
                 }
                 if (read == 0) continue
@@ -416,8 +413,7 @@ class GearslipRunner(
             log.e("transport failed in state $state", t)
             val link = if (wireless) SessionReport.Category.WIFI else SessionReport.Category.USB
             SessionReport.fail(link, "transport failed", t, state.name)
-            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
-            reportDisconnect()
+            reportDisconnect(owner)
         } finally {
             // The car hung up between our service discovery request and its answer: try the
             // other kind of request with this car next time (see [ServiceDiscoveryQuirks]).
@@ -1427,11 +1423,13 @@ class GearslipRunner(
         synchronized(autostartLock) {
             if (stopped || autostartJob != null) return@synchronized
             val frame = CarEnvironment.frame.value
+            // Pin the generation now; the coroutine must not read the mutable field later.
+            val generation = sessionOwner?.generation ?: return@synchronized
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
             autostartScope = scope
             autostartJob = scope.launch {
                 try {
-                    CarServices.autostart(frame, sessionOwner?.generation)
+                    CarServices.autostart(frame, generation)
                 } catch (e: CancellationException) {
                     throw e // the session ended; let the cancelled job stay cancelled
                 } catch (e: Throwable) {
@@ -1884,7 +1882,7 @@ class GearslipRunner(
         }
     }
 
-    private fun reportDisconnect() {
+    private fun reportDisconnect(owner: SessionOwner) {
         when (state) {
             State.WAIT_VERSION -> SessionReport.fail(SessionReport.Category.NO_HANDSHAKE, "no VersionRequest arrived", state.name, "closed")
             State.TLS_HANDSHAKE -> SessionReport.fail(SessionReport.Category.TLS, "head unit dropped the link during TLS", state.name, "closed")
@@ -1892,22 +1890,24 @@ class GearslipRunner(
             State.WAIT_SDR -> SessionReport.fail(SessionReport.Category.SERVICE_DISCOVERY, "accepted, then dropped before service discovery", state.name, "closed")
             State.DONE -> {}
         }
+        // Report against the session that ran this connection, not the mutable field: a newer
+        // run may already own the UI by the time this reader thread unwinds.
         when (state) {
-            State.DONE -> SessionStatus.disconnected(sessionOwner?.generation)
+            State.DONE -> SessionStatus.disconnected(owner.generation)
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
-                sessionOwner?.generation,
+                owner.generation,
             )
             State.TLS_HANDSHAKE, State.WAIT_AUTH -> SessionStatus.failed(
                 "Connection dropped during setup",
                 "The head unit disconnected while securing the link. This usually means it rejected the certificate.",
-                sessionOwner?.generation,
+                owner.generation,
             )
             State.WAIT_SDR -> SessionStatus.failed(
                 "Connection dropped after authentication",
                 "The certificate was accepted but the head unit disconnected before finishing setup.",
-                sessionOwner?.generation,
+                owner.generation,
             )
         }
         when (state) {
@@ -1933,15 +1933,16 @@ class GearslipRunner(
             )
             State.DONE -> log.i("connection closed after the run completed")
         }
-        sessionOwner?.let { owner ->
-            CarFocus.detach(owner)
-            SessionStatus.detach(owner)
-            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
-            app.seb3thehacker.gearslip.car.CarServices.detach(owner)
-            app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
-            app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
-            app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
-        }
+        // All of this belongs to the session that ran this connection, not to whatever the
+        // mutable sessionOwner field holds now: a newer run may already have attached its own.
+        app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
+        CarFocus.detach(owner)
+        SessionStatus.detach(owner)
+        app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+        app.seb3thehacker.gearslip.car.CarServices.detach(owner)
+        app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
+        app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
+        app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
         SessionReport.print()
     }
 

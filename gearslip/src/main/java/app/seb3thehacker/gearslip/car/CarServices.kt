@@ -144,8 +144,9 @@ object CarServices {
 
     /** Undoes [stopNav]'s hold so the last map app comes back, same as it would after a restart. */
     suspend fun reconnectNav(frame: CarEnvironment.Frame) {
+        val generation = session?.generation ?: return
         navStopped = false
-        autostart(frame)
+        autostart(frame, generation)
     }
 
     // --- browse (non-navigation templated apps) -------------------------------------------
@@ -223,7 +224,7 @@ object CarServices {
     // --- start and stop ------------------------------------------------------------------
 
     /** Brings back whatever was in use last time. Safe to call repeatedly. */
-    suspend fun autostart(frame: CarEnvironment.Frame, expectedGeneration: Long? = null) {
+    suspend fun autostart(frame: CarEnvironment.Frame, expectedGeneration: Long) {
         if (!owns(expectedGeneration)) return
         val ctx = context ?: return
         app.seb3thehacker.gearslip.notify.CarMotion.start(ctx)
@@ -371,8 +372,16 @@ object CarServices {
      * window. Only an explicit teardown - the disconnect button or the activity being destroyed -
      * calls CarAudio.release(), and the grace timer releases it if no car returns.
      */
-    fun disconnectHosts(expectedGeneration: Long? = null) = synchronized(this) {
+    /** Session teardown: the generation is mandatory, so a stale owner cannot skip the gate. */
+    fun disconnectHosts(expectedGeneration: Long) = synchronized(this) {
         if (!owns(expectedGeneration)) return@synchronized
+        teardownHosts()
+    }
+
+    /** App-lifecycle teardown is deliberately ungated: no car session owns the services then. */
+    fun disconnectHostsForShutdown() = synchronized(this) { teardownHosts() }
+
+    private fun teardownHosts() {
         context?.let { app.seb3thehacker.gearslip.notify.CarMotion.stop(it) }
         runCatching { nav.disconnect() }
         runCatching { media.disconnect() }
@@ -385,6 +394,6 @@ object CarServices {
     /** The app is going away: stop the app-wide listeners as well as the hosted services. */
     fun shutdown() {
         app.seb3thehacker.gearslip.call.CarCalls.stop()
-        disconnectHosts()
+        disconnectHostsForShutdown()
     }
 }
