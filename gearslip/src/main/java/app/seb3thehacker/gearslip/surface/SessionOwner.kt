@@ -87,9 +87,12 @@ class SessionOwner(val generation: Long) {
 
     @Volatile private var closed = false
 
-    private fun authorized(expectedGeneration: Long): Boolean {
+    /** Whether [expectedGeneration] still owns this session; refusals are counted. */
+    fun owns(expectedGeneration: Long): Boolean {
         if (!closed && expectedGeneration == generation) return true
         _rejected.update { it + 1 }
         return false
     }
+
+    private fun authorized(expectedGeneration: Long): Boolean = owns(expectedGeneration)
 }

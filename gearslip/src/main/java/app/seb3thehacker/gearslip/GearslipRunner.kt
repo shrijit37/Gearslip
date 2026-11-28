@@ -356,6 +356,7 @@ class GearslipRunner(
         sessionOwner?.let { previous ->
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
+            app.seb3thehacker.gearslip.car.CarKeys.detach(previous)
             app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(previous.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(previous.sensors)
@@ -364,6 +365,7 @@ class GearslipRunner(
         sessionOwner = owner
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
+        app.seb3thehacker.gearslip.car.CarKeys.attach(owner)
         app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
         app.seb3thehacker.gearslip.car.CarEnvironment.attach(owner.environment)
         app.seb3thehacker.gearslip.car.CarSensors.attach(owner.sensors)
@@ -465,6 +467,8 @@ class GearslipRunner(
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
+            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
@@ -1254,7 +1258,9 @@ class GearslipRunner(
             // `freshHandled` can only come from a trusted registration, so use it as the trust
             // bit: a trusted secondary surface may suppress core policy just like the primary.
             val routing = KeyRouting.decide(keycode, trusted = freshHandled, keyMap, freshHandled)
-            if (routing.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
+            if (routing.allowCore && !CarKeys.onKey(
+                    keycode, down, longPress, sessionOwner?.generation,
+                ) && down) {
                 log.i("unhandled keycode=$keycode")
             }
         }
@@ -1928,6 +1934,8 @@ class GearslipRunner(
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
+            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
+            app.seb3thehacker.gearslip.car.CarKeys.detach(owner)
             app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
             app.seb3thehacker.gearslip.car.CarEnvironment.detach(owner.environment)
             app.seb3thehacker.gearslip.car.CarSensors.detach(owner.sensors)
