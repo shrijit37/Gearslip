@@ -10,6 +10,23 @@ import app.seb3thehacker.gearslip.surface.api.KeyMap
  * Both CONSUME and CORE bindings name keys somebody will act on.
  */
 internal object KeyBindingRequest {
-    fun keycodes(advertised: List<Int>, map: KeyMap?): List<Int> =
-        (advertised + map?.bindings?.keys.orEmpty()).distinct()
+    private const val MAX_DECLARED_KEYS = 64
+
+    /**
+     * An untrusted renderer may only ask for keys the car advertised or core already wants;
+     * otherwise a plug-in could widen the set of privileged keys the phone requests. A trusted
+     * renderer may declare extra keys, bounded so a hostile map cannot bloat the request.
+     */
+    fun keycodes(
+        advertised: List<Int>,
+        coreDefaults: List<Int>,
+        map: KeyMap?,
+        trusted: Boolean,
+    ): List<Int> {
+        val allowed = (advertised + coreDefaults).toSet()
+        val declared = map?.bindings?.keys.orEmpty().let { keys ->
+            if (trusted) keys else keys.filter { it in allowed }
+        }
+        return (advertised + coreDefaults + declared.take(MAX_DECLARED_KEYS)).distinct()
+    }
 }

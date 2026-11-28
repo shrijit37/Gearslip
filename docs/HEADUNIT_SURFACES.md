@@ -27,7 +27,9 @@ session will drive it. The core contains no Compose, View or drawing code.
 - `onTouch(action, actionIndex, points)` / `onRotate(delta)` — head-unit touch and knob input in
   frame coordinates. `onKey(keyCode, down, longPress): Boolean` returns true to consume the key and
   stop core handling (trusted surfaces only); false preserves it. Callbacks may arrive off the main
-  thread; a UI implementation must dispatch to its own main thread.
+  thread; a UI implementation must dispatch to its own main thread. `keyMap(): KeyMap?` optionally
+  declares per-key routing: `CONSUME` lets a trusted renderer suppress core handling, `CORE` keeps a
+  key away from the renderer, and unbound keys keep the default rule.
 
 `SurfaceContext` exposes read-only `StateFlow`s for connection phase, frame geometry, crop insets,
 day/night, decoded vehicle data and the matched vehicle profile. Nothing can be pushed back into

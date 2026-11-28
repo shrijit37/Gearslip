@@ -1091,13 +1091,17 @@ class GearslipRunner(
     private fun sendKeyBinding() {
         // A renderer cannot receive a key the car was never asked to send. keyMap() is guarded and
         // the registration is re-checked just like at dispatch time.
+        val advertised = inputKeycodes
+        val coreDefaults = if (advertised.isEmpty()) CarKeys.WANTED else emptyList()
         val declared = surface?.let { current ->
             if (registrationStale()) return@let null
-            surfaceGuard.callValue("keyMap", null) {
+            val map = surfaceGuard.callValue("keyMap", null) {
                 if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
             }
+            // keyMap() is plug-in code: a reentrant swap during the call invalidates its answer.
+            if (registrationStale()) null else map
         }
-        val keycodes = KeyBindingRequest.keycodes(inputKeycodes.ifEmpty { CarKeys.WANTED }, declared)
+        val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, trustedSurface)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
         send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
@@ -1122,9 +1126,10 @@ class GearslipRunner(
             // and which ones the core keeps. keyMap() is plug-in code, so it is guarded too.
             val keyMap = surface?.let { current ->
                 if (registrationStale()) return@let null
-                surfaceGuard.callValue("keyMap", null) {
+                val map = surfaceGuard.callValue("keyMap", null) {
                     if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
                 }
+                if (registrationStale()) null else map
             }
             // The pure router is authoritative: ask it first whether the renderer sees the key,
             // then feed the actual result back for the consume decision.
