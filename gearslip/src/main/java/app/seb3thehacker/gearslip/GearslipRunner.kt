@@ -398,6 +398,9 @@ class GearslipRunner(
                 if (stopped) return
                 if (read < 0) {
                     log.w("head unit closed the connection (EOF) while in state $state")
+                    // Unbind the hosted apps while this session still owns them; reportDisconnect()
+                    // detaches the owner and must come after the gated teardown.
+                    if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
                     reportDisconnect()
                     return
                 }
@@ -413,6 +416,7 @@ class GearslipRunner(
             log.e("transport failed in state $state", t)
             val link = if (wireless) SessionReport.Category.WIFI else SessionReport.Category.USB
             SessionReport.fail(link, "transport failed", t, state.name)
+            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
             reportDisconnect()
         } finally {
             // The car hung up between our service discovery request and its answer: try the
@@ -429,10 +433,6 @@ class GearslipRunner(
             // for the next one. Close the music channel now, so the audio capture behind it,
             // and the screen sharing Android shows for it, stop too (issue #43).
             if (!stopped) audioLink?.close()
-            // A car-initiated drop never reaches closeAccessory(), so nobody else would unbind
-            // the hosted apps and release their location keep-alive hold. An explicit stop() is
-            // handled there synchronously; doing it here too could tear down a newer session.
-            if (!stopped) app.seb3thehacker.gearslip.car.CarServices.disconnectHosts(owner.generation)
             writer.shutdown()
             if (drainWriterOnExit) writer.awaitTermination(2, TimeUnit.SECONDS)
             writer.shutdownNow()

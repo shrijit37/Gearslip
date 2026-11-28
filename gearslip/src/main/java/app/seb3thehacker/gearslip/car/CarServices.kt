@@ -231,6 +231,8 @@ object CarServices {
         if (!navStopped && nav.status.value.phase == CarAppConnection.Phase.IDLE) {
             val navApps = withContext(Dispatchers.IO) { CarAppCatalog.installed(ctx) }
                 .filter { it.isNavigation }
+            // The catalog scan suspends; a session swap during it must stop this stale job.
+            if (!owns(expectedGeneration)) return
             _hasNavApps.value = navApps.isNotEmpty()
             // Never auto-pick one already known to fail outright - a driver who plugs in should
             // land on a map, not on the one tile marked with a red X.
@@ -246,10 +248,12 @@ object CarServices {
 
         if (_mediaApp.value == null) {
             val catalog = withContext(Dispatchers.IO) { MediaCatalog.installed(ctx) }
+            if (!owns(expectedGeneration)) return
             // Something already playing on the phone wins over whatever was last used in the car -
             // a driver who started a song before plugging in shouldn't have to go open its tile by
             // hand just to see what's already going.
             val playing = withContext(Dispatchers.IO) { currentlyPlaying(ctx, catalog) }
+            if (!owns(expectedGeneration)) return
             if (playing != null) {
                 openMedia(playing)
             } else {
@@ -367,8 +371,8 @@ object CarServices {
      * window. Only an explicit teardown - the disconnect button or the activity being destroyed -
      * calls CarAudio.release(), and the grace timer releases it if no car returns.
      */
-    fun disconnectHosts(expectedGeneration: Long? = null) {
-        if (!owns(expectedGeneration)) return
+    fun disconnectHosts(expectedGeneration: Long? = null) = synchronized(this) {
+        if (!owns(expectedGeneration)) return@synchronized
         context?.let { app.seb3thehacker.gearslip.notify.CarMotion.stop(it) }
         runCatching { nav.disconnect() }
         runCatching { media.disconnect() }
