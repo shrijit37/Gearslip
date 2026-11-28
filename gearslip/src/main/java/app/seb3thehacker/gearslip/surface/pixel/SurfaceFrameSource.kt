@@ -67,26 +67,32 @@ class SurfaceFrameSource(
         }
 
         var encoder = MediaCodec.createEncoderByType(FrameEncoderDefaults.MIME)
+        var surface: Surface? = null
         try {
-            encoder.configure(format(tuned = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            try {
+                encoder.configure(format(tuned = true), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            } catch (e: Exception) {
+                log.w("encoder refused the tuned surface format (${e.message}) - using the plain one")
+                encoder.release()
+                encoder = MediaCodec.createEncoderByType(FrameEncoderDefaults.MIME)
+                encoder.configure(format(tuned = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            }
+            // On any later failure the codec and its surface are still only local here; release
+            // both before the exception reaches the guard, which cannot reach them through stop().
+            surface = encoder.createInputSurface()
+            encoder.start()
         } catch (e: Exception) {
-            log.w("encoder refused the tuned surface format (${e.message}) - using the plain one")
-            encoder.release()
-            encoder = MediaCodec.createEncoderByType(FrameEncoderDefaults.MIME)
-            encoder.configure(format(tuned = false), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            runCatching { surface?.release() }
+            runCatching { encoder.release() }
+            throw e
         }
-        val surface = runCatching { encoder.createInputSurface() }.getOrElse { error ->
-            encoder.release()
-            throw error
-        }
-        encoder.start()
         codec = encoder
-        inputSurface = surface
+        inputSurface = surface!!
         running = true
         log.i("surface encoder started: ${spec.width}x${spec.height} @ ${spec.frameRate}fps, " +
             "${starting / 1000} kbps${if (spec.wireless) " (wireless)" else ""}, H.264 Baseline level ${level.label}")
 
-        runCatching { onSurfaceReady(surface) }.onFailure {
+        runCatching { onSurfaceReady(surface!!) }.onFailure {
             log.e("renderer refused the encoder surface", it)
         }
         worker = Thread {
