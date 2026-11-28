@@ -247,7 +247,8 @@ silently dropped; each names the work that is actually blocking it.
   land.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
   the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
-  is pending, and renderers cannot supply their own key maps (finding 8).
+  is pending. Renderers can declare their own key maps (finding 8); multi-surface focus routing
+  is the remaining part of this gap.
 - **Encoder-backed pixel frames (Phase 3 / finding 7).** `SurfaceFrameSource` now consumes a
   renderer's pixels into H.264 and shares the placeholder's pure encoder defaults. It is not wired
   to a shipping pixel renderer: that needs a renderer that draws into the encoder's input Surface,
