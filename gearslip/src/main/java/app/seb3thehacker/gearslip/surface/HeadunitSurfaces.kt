@@ -7,11 +7,21 @@ import java.util.concurrent.atomic.AtomicLong
 /** Who may see the full session snapshot. External renderers get the redacted view. */
 enum class SurfaceTrust { TRUSTED, UNTRUSTED }
 
+/** One surface in a selection, with the generation and trust captured at the same instant. */
+data class SurfaceRegistration(
+    val id: String,
+    val surface: HeadunitSurface,
+    val trusted: Boolean,
+    val generation: Long,
+)
+
 /** Surface, generation and trust captured together, so a swap cannot split them. */
 data class SurfaceSelection(
     val surface: HeadunitSurface?,
     val generation: Long,
     val trusted: Boolean,
+    /** Additional surfaces routed alongside [surface]; empty for a single-surface app. */
+    val others: List<SurfaceRegistration> = emptyList(),
 )
 
 /**
@@ -32,6 +42,8 @@ object HeadunitSurfaces {
     @Volatile private var factory: ((Context) -> HeadunitSurface)? = null
     @Volatile private var installed: HeadunitSurface? = null
     @Volatile private var trust = SurfaceTrust.UNTRUSTED
+    /** Extra surfaces keyed by a stable id. The primary slot above stays the first surface. */
+    private val extras = LinkedHashMap<String, Pair<HeadunitSurface, SurfaceTrust>>()
 
     /** Monotonic identity of the current registration. */
     fun generation(): Long = generationCounter.get()
@@ -59,6 +71,27 @@ object HeadunitSurfaces {
     /** The instance installed with [installSurface]/[installSurfaceIfAbsent], if any; factories are per session. */
     val current: HeadunitSurface? get() = installed
 
+    /**
+     * Registers an additional surface without displacing the primary one.
+     *
+     * Every surface gets the same generation discipline as the primary slot: a rejected version
+     * is not registered, and a successful change bumps the generation sessions pin.
+     */
+    fun installSurface(key: String, surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (!SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            return@synchronized false
+        }
+        extras[key] = surface to trust
+        generationCounter.incrementAndGet()
+        true
+    }
+
+    /** Removes one additional surface. The primary selection is untouched. */
+    fun clear(key: String) = synchronized(this) {
+        if (extras.remove(key) != null) generationCounter.incrementAndGet()
+    }
+
     /** Installs an instance only when nothing is registered, atomically with the check. */
     /** Returns false when the surface declares an unsupported contract version. */
     fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
@@ -85,6 +118,7 @@ object HeadunitSurfaces {
         // factory that installs itself from inside invoke() would otherwise pick its own trust.
         val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
+        val capturedExtras = extras.toList()
         val produced = if (context != null) factory?.invoke(context.applicationContext) else null
         val surface = when {
             produced != null && !SurfaceContract.accepts(produced.version) -> {
@@ -105,6 +139,14 @@ object HeadunitSurfaces {
             generation = if (changed) generationCounter.get() else capturedGeneration,
             // No surface means headless and untrusted, even when the factory was trusted.
             trusted = !changed && capturedTrusted && surface != null,
+            others = if (changed) emptyList() else capturedExtras.map { (key, registered) ->
+                SurfaceRegistration(
+                    id = key,
+                    surface = registered.first,
+                    trusted = registered.second == SurfaceTrust.TRUSTED,
+                    generation = capturedGeneration,
+                )
+            },
         )
     }
 
@@ -113,5 +155,6 @@ object HeadunitSurfaces {
         trust = SurfaceTrust.UNTRUSTED
         factory = null
         installed = null
+        extras.clear()
     }
 }

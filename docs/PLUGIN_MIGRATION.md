@@ -185,8 +185,8 @@ and a docs update. Do not combine phases into one large PR.
 
 ### Phase 2 — Plug-in contract v2 and failure isolation
 
-- Version field and capability enum are in place; focus routing for more than one surface is still
-  pending.
+- Version field and capability enum are in place; focus/input routing for more than one surface is
+  in place through keyed registrations and one shared generation.
 - The command entry point (`AppCommands`/`SurfaceCommands`) is in place and `AudioChoiceDialog` now
   uses it; the rest of the phone UI still calls core singletons directly (finding 12).
 - Wrap **every** plug-in call in `runCatching`, log it, and fall back to the placeholder: `attach`,
