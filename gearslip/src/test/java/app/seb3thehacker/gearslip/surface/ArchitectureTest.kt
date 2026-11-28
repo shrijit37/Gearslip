@@ -20,14 +20,15 @@ import org.junit.Test
 class ArchitectureTest {
 
     @Test fun `core packages contain no view-layer imports`() {
-        val root = mainSourceRoot()
-        val coreFiles = root.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .map { it to it.relativeTo(root).path.replace(File.separatorChar, '/') }
-            .filter { (_, relative) -> CORE_PREFIXES.any(relative::startsWith) }
-            .toList()
+        val roots = sourceRoots()
+        val coreFiles = roots.flatMap { root ->
+            root.walkTopDown()
+                .filter { it.isFile && it.extension == "kt" }
+                .map { it to it.relativeTo(root).path.replace(File.separatorChar, '/') }
+                .filter { (_, relative) -> CORE_PREFIXES.any(relative::startsWith) }
+        }
 
-        assertTrue("architecture guard found no core sources under ${root.path}", coreFiles.isNotEmpty())
+        assertTrue("architecture guard found no core sources under ${roots.map { it.path }}", coreFiles.isNotEmpty())
 
         val violations = coreFiles.flatMap { (file, relative) ->
             file.readLines().mapIndexed { index, line -> relative to (index + 1 to line) }
@@ -86,21 +87,26 @@ class ArchitectureTest {
         }
     }
 
-    /** Finds the module source root whether Gradle runs tests from the module or the repo root. */
-    private fun mainSourceRoot(): File {
+    /** Both guarded source roots: the Android core and the pure :core-api module. */
+    private fun sourceRoots(): List<File> {
         val workingDir = System.getProperty("user.dir") ?: "."
         var dir = File(workingDir).absoluteFile
         repeat(6) {
-            // Gradle runs unit tests from the module directory; a plain JVM launch may use the
-            // repository root. Try both layouts at each level before walking up.
-            val candidates = listOf(
-                File(dir, "src/main/java/app/seb3thehacker/gearslip"),
-                File(dir, "gearslip/src/main/java/app/seb3thehacker/gearslip"),
-            )
-            candidates.firstOrNull { it.isDirectory }?.let { return it }
-            dir = dir.parentFile ?: error("Could not locate the Gearslip source root from $workingDir")
+            val repo = if (File(dir, "gearslip").isDirectory && File(dir, "core-api").isDirectory) {
+                dir
+            } else {
+                dir.parentFile
+            }
+            if (repo != null) {
+                val roots = listOf(
+                    File(repo, "gearslip/src/main/java/app/seb3thehacker/gearslip"),
+                    File(repo, "core-api/src/main/kotlin/app/seb3thehacker/gearslip"),
+                ).filter { it.isDirectory }
+                if (roots.isNotEmpty()) return roots
+            }
+            dir = dir.parentFile ?: error("Could not locate the Gearslip source roots from $workingDir")
         }
-        error("Could not locate the Gearslip source root from $workingDir")
+        error("Could not locate the Gearslip source roots from $workingDir")
     }
 
     private companion object {

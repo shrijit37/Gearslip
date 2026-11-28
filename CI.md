@@ -10,7 +10,7 @@ All three publishing workflows (`release.yml`, `dev-publish.yml` and `promote.ym
 `.github/actions/gearslip-build`. Each one checks out first — GitHub has to load a local
 action from disk before it can run any of its steps — with full history so `gitVersion` can
 name the build. The action is the single place for JDK 21, Gradle setup, the stable signing
-key, the build identity (SHA, version name, version code) and the `assembleDebug` build.
+key, the build identity (SHA, version name, version code) and the `:core-api:test` and `assembleDebug` builds.
 `release.yml` tolerates a missing key — a fork gets a throwaway signature and a warning —
 while the dev and promotion workflows require it, because their APKs have to install over an
 app a driver already has.
