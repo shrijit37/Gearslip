@@ -3,7 +3,7 @@ package app.seb3thehacker.gearslip.protocol
 import app.seb3thehacker.gearslip.Wire
 
 /** Decodes the touch coordinates and pointer index carried by an InputReport. */
-internal object InputProtocol {
+object InputProtocol {
     data class Touch(val action: Int, val actionIndex: Int, val points: List<TouchPoint>)
 
     /** [shiftX] and [shiftY] move each point by the margin the car crops off before measuring. */

@@ -102,6 +102,7 @@ class ArchitectureTest {
                 val roots = listOf(
                     File(repo, "gearslip/src/main/java/app/seb3thehacker/gearslip"),
                     File(repo, "core-api/src/main/kotlin/app/seb3thehacker/gearslip"),
+                    File(repo, "protocol-core/src/main/kotlin/app/seb3thehacker/gearslip"),
                 ).filter { it.isDirectory }
                 if (roots.isNotEmpty()) return roots
             }

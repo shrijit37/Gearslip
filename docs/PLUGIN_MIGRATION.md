@@ -19,7 +19,7 @@
 | Hosted car apps | `host/CarAppConnection.kt` binds templated apps and lends surfaces through `attachSurface()` at `:508`; called for a trusted pixel-mode lease |
 | Session state | Process-wide `object`s: `SessionStatus`, `CarEnvironment`, `CarServices`, `CarKeys`, and internal `CarAlerts`/`CarToasts` flows |
 | Tests | 26 pure-JVM files (verified with `find gearslip/src/test -name "*.kt"`); `surface/SurfacePluginTest.kt:16-130` has eight plug-in tests, including a focused natural-EOF teardown case, and `surface/ArchitectureTest.kt` guards the core boundary; no instrumentation tests exist |
-| Modules | One Gradle module (`:gearslip`); Compose and the car-app library are declared together. MapLibre and OkHttp were removed in Phase 0 |
+| Modules | `:core-api` and `:protocol-core` are pure JVM modules; `:gearslip` holds Compose, the car-app host and the app wiring. MapLibre and OkHttp were removed in Phase 0 |
 
 ## Findings
 
@@ -143,7 +143,7 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 
 ## Phased plan
 
-Each phase ends with a green `./gradlew :core-api:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
+Each phase ends with a green `./gradlew :core-api:test :protocol-core:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
 and a docs update. Do not combine phases into one large PR.
 
 ### Phase 0 — Freeze the boundary (no behavior change) — **done**
@@ -201,7 +201,7 @@ and a docs update. Do not combine phases into one large PR.
 
 ### Phase 4 — Split modules
 
-- Done: `:core-api` (pure models and contracts) is a JVM module; remaining candidates: `:protocol-core`, `:car-app-host`,
+- Done: `:core-api` (pure models and contracts) and `:protocol-core` (wire framing and touch decoding) are JVM modules; remaining candidates: `:car-app-host`,
   `:surface-placeholder`, `:surface-compose`, `:surface-web`, `:app` (phone UI, updater, wiring).
 - Keep `applicationId`, shared signing, monotonic `versionCode`, ABI splits and APK naming in the
   app module, per [AGENTS.md](../AGENTS.md). Move the `-keep class androidx.car.app.**` rule with
@@ -243,10 +243,10 @@ silently dropped; each names the work that is actually blocking it.
   exist, but no `FrameSource` consumes the renderer's pixels into H.264. That needs a MediaCodec
   input-surface implementation and frame-pacing measurements on a device; it cannot be validated by
   the pure-JVM suite.
-- **Module split (Phase 4).** Moving `:core-api`, `:protocol-core`, `:car-app-host` and the two
-  renderer modules must keep one application id, signing key and monotonic version code, and must
-  update every CI task path in the same change. This is a coordinated build/CI change, not a small
-  PR, and is blocked on scheduling that window.
+- **Module split (Phase 4).** `:core-api` and `:protocol-core` are extracted as pure JVM modules.
+  The remaining candidates (`:car-app-host`, `:surface-placeholder`, `:surface-compose`, `:app`)
+  must keep one application id, signing key and monotonic version code in the app module and update
+  every CI task path in the same change. That coordinated build/CI window is still unscheduled.
 - **External plug-ins and WebView renderer (Phase 5).** The binder spec, permission/signing
   allowlist and WebView reference renderer need a security decision about which external callers may
   receive the redacted snapshot and submit commands. That decision is the blocker for implementation.

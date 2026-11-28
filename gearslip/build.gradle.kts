@@ -229,6 +229,8 @@ tasks.matching { it.name.startsWith("assemble") }.configureEach { finalizedBy("r
 dependencies {
     // Pure contracts and immutable models; no Android dependencies leak into this module.
     implementation(project(":core-api"))
+    // Wire framing and touch decoding; pure Kotlin, kept separate from the Android core.
+    implementation(project(":protocol-core"))
     // Music is driven entirely by external media apps (see media/CarMedia.kt): no first-party
     // streamer, so no ExoPlayer/catalog dependencies.
 
