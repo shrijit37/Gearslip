@@ -1797,7 +1797,10 @@ class GearslipRunner(
                 if (!videoStarted && !toldStuck && System.currentTimeMillis() - startedAt > STUCK_MS) {
                     toldStuck = true
                     log.w("still not on the car's screen after ${STUCK_MS / 1000}s, in state $state")
-                    SessionStatus.stillConnecting(if (wireless) SessionStatus.Link.WIRELESS else SessionStatus.Link.CABLE)
+                    SessionStatus.stillConnecting(
+                        if (wireless) SessionStatus.Link.WIRELESS else SessionStatus.Link.CABLE,
+                        sessionOwner?.generation,
+                    )
                 }
 
                 // Stream health. Without this a drive cannot tell "streaming fine" from
