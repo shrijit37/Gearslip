@@ -45,6 +45,7 @@ class SessionOwner(val generation: Long) {
     }
 
     @Volatile private var exitHandler: (() -> Unit)? = null
+    private val exitLock = Any()
 
     /** Installs the core's exit-to-car handler for this session only. */
     @Synchronized fun setExitHandler(expectedGeneration: Long, handler: (() -> Unit)?) {
@@ -52,21 +53,24 @@ class SessionOwner(val generation: Long) {
     }
 
     /** Asks the car to show its own interface; refused once this session is closed. */
-    fun requestExit(expectedGeneration: Long): Boolean {
-        // Authorize and copy the handler under the monitor, but invoke it outside: the core's exit
-        // handler may re-enter this owner (for example by publishing focus).
+    fun requestExit(expectedGeneration: Long): Boolean = synchronized(exitLock) {
+        // Authorize under the owner monitor but use a separate lock for dispatch so close() cannot
+        // clear the handler between authorization and invocation. The owner monitor itself is never
+        // held while calling the core's exit handler, which may re-enter this owner.
         val handler = synchronized(this) {
-            if (!authorized(expectedGeneration)) return false
-            exitHandler ?: return false
-        }
+            if (!authorized(expectedGeneration)) return@synchronized null
+            exitHandler
+        } ?: return@synchronized false
         handler()
-        return true
+        true
     }
 
     /** Ends this session: later mutations are refused even if the generation happens to match. */
-    @Synchronized fun close() {
-        closed = true
-        exitHandler = null
+    fun close() = synchronized(exitLock) {
+        synchronized(this) {
+            closed = true
+            exitHandler = null
+        }
     }
 
     @Volatile private var closed = false
