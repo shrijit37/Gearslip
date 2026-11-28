@@ -57,11 +57,11 @@
 5. **Most session state is still process-global, not session-scoped.** `SessionOwner` now owns
    connection phase and focus for one session with a generation; `SessionStatus` and `CarFocus`
    delegate to it and late writes are rejected. `CarData` now publishes through a
-   `VehicleSessionState` and `CarEnvironment` through an `EnvironmentSessionState`, both owned by
-   `SessionOwner`, so stale car callbacks are refused too. `CarServices`, `CarKeys`, `CarSensors`,
-   the alert/toast objects,
-   `CarNotifications`, `PhoneNavigation`, `MusicPlayer`,
-   `LocationKeepAlive` and the wireless callback holders are still shared across sessions. Their
+   `VehicleSessionState`, `CarEnvironment` through an `EnvironmentSessionState` and `CarSensors`
+   through a `SensorSessionState`, all owned by `SessionOwner`, so stale car callbacks are refused
+   too. `CarServices`, `CarKeys`, the alert/toast objects, `CarNotifications`, `PhoneNavigation`,
+   `MusicPlayer`, `LocationKeepAlive` and the wireless callback holders are still shared across
+   sessions. Their
    mutators remain public, and `CarSettings.setPipeAudio()` still reaches the audio transport.
    Parallel sessions and clean tests remain blocked until those owners move behind a session
    owner too.
