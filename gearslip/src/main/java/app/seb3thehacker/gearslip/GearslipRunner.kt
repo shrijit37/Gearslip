@@ -159,8 +159,6 @@ class GearslipRunner(
     @Volatile private var focusAsked = false
     private var frameSource: FrameSource? = null
     @Volatile private var surfaceDetached = false
-    /** Per-surface detach state: a failed detach stays retryable without re-detaching its peers. */
-    private val detachedSurfaceIds = mutableSetOf<String>()
     private val surfaceLock = Any()
     /** The session's immutable state view; replaced for each attach and cancelled on release. */
     @Volatile private var sessionState: SessionState? = null
@@ -182,6 +180,9 @@ class GearslipRunner(
         addAll(otherSurfaces.filter { it.generation == pinnedGeneration && it.surface !== surface })
     }
 
+    /** Per-surface detach state: a failed detach stays retryable without re-detaching its peers. */
+    private val detachedSurfaces = BooleanArray(surfaces.size)
+
     /** Guarded, copied key maps from every pinned surface; a reentrant swap invalidates an answer. */
     private fun declaredKeyMaps(): List<KeyMap?> = surfaces.map { registration ->
         if (registrationStale()) return@map null
@@ -202,6 +203,17 @@ class GearslipRunner(
             maps.getOrNull(index)?.bindings?.forEach { (key, action) -> merged.putIfAbsent(key, action) }
         }
         return if (merged.isEmpty()) null else KeyMap(merged)
+    }
+
+    /** Attaches additional surfaces once per session; the primary's source stays the encoder. */
+    private fun attachAdditionalSurfaces(context: SurfaceContext, spec: VideoSpec) {
+        for (registration in surfaces.drop(1)) {
+            val provided = surfaceGuard.callValue("attach", null) {
+                registration.surface.attach(context, spec)
+            }
+            // Only one frame source feeds the car: discard anything an extra tries to supply.
+            if (provided != null) surfaceGuard.call("discardedFrameSource.stop") { provided.stop() }
+        }
     }
 
     /** Runs [action] on every registered surface, re-checking generation and isolating failures. */
@@ -269,15 +281,15 @@ class GearslipRunner(
             sessionCommands = CommandSink {}
             // Try every registration, but never detach one twice: only the failed ones are
             // retried on a later cleanup pass.
-            for (registration in surfaces) {
-                if (registration.id in detachedSurfaceIds) continue
+            for (index in surfaces.indices) {
+                if (detachedSurfaces[index]) continue
                 if (surfaceGuard.callValue("detach", false) {
-                        registration.surface.detach()
+                        surfaces[index].surface.detach()
                         true
                     }
-                ) detachedSurfaceIds += registration.id
+                ) detachedSurfaces[index] = true
             }
-            surfaceDetached = surfaces.all { it.id in detachedSurfaceIds }
+            surfaceDetached = detachedSurfaces.all { it }
         }
     }
 
@@ -1466,6 +1478,7 @@ class GearslipRunner(
                 surfaceGuard,
             )
             frameSource = source
+            attachAdditionalSurfaces(surfaceContext(), spec)
             runCatching {
                 surfaceGuard.call("frameSource.start") { source.start(output) }
                 SessionStatus.projecting(sessionOwner?.generation)

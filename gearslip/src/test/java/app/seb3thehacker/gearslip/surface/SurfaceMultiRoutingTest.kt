@@ -154,6 +154,31 @@ class SurfaceMultiRoutingTest {
         }
     }
 
+    @Test fun `additional surfaces are attached and their sources discarded`() {
+        val extraSource = FakeFrameSource()
+        val first = FakeSurface(emptySet())
+        val second = FakeSurface(setOf(SurfaceCapability.PROVIDES_FRAMES), extraSource)
+        val generation = HeadunitSurfaces.generation()
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = first,
+            selectionGeneration = generation,
+            selectionTrusted = true,
+            otherSurfaces = listOf(SurfaceRegistration("second", second, true, generation)),
+        )
+        try {
+            GearslipRunner::class.java.getDeclaredMethod(
+                "attachAdditionalSurfaces", SurfaceContext::class.java, VideoSpec::class.java,
+            ).apply { isAccessible = true }.invoke(runner, FakeContext(), VideoSpec(800, 480, 30, 160, false))
+            assertEquals(1, second.attaches)
+            assertEquals(0, extraSource.starts)
+            assertEquals(1, extraSource.stops) // discarded source was stopped, not left running
+            assertEquals(0, first.attaches) // the primary is attached by FrameSources.choose
+        } finally {
+            runner.stop()
+        }
+    }
+
     @Test fun `a stale additional surface is not routed`() {
         val (first, second) = pair()
         val generation = HeadunitSurfaces.generation()

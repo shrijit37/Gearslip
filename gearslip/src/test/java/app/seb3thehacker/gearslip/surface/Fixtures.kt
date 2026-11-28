@@ -28,7 +28,8 @@ class FakeFrameSource : FrameSource {
 
     override fun requestSyncFrame() { syncFrames++ }
     override fun applyBitRate(bps: Int) { bitRate = bps }
-    override fun stop() = Unit
+    var stops = 0
+    override fun stop() { stops++ }
 }
 
 class FakeSurface(
