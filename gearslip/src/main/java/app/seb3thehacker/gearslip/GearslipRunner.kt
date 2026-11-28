@@ -1086,6 +1086,9 @@ class GearslipRunner(
         }
     }
 
+    /** True after the input channel's ChannelOpenResponse reported success; cleared by [stop]. */
+    @Volatile private var inputChannelOpen = false
+
     /**
      * Asks the head unit to forward its buttons. Many units send nothing from the steering wheel
      * until the phone names the keys it wants. What the unit offered is asked for; a unit that
@@ -1093,8 +1096,6 @@ class GearslipRunner(
      *
      *   KeyBindingRequest { repeated int32 keycodes = 1 [packed = true]; }
      */
-    @Volatile private var inputChannelOpen = false
-
     private fun sendKeyBinding() {
         // Only an accepted input channel in a live session may receive a privileged key request.
         if (inputChannelId < 0 || !inputChannelOpen || !attachGate(stopped, surfaceDetached)) return
@@ -1119,10 +1120,15 @@ class GearslipRunner(
         // The renderer may have been swapped while the plug-in callback and the packing ran. Hold
         // the same lock releaseSurface() uses so the final check and the send cannot interleave.
         synchronized(surfaceLock) {
-            if (registrationStale()) return@synchronized
+            // Re-check every live-session condition under the lock that releaseSurface() uses, so
+            // a stop, detach or registry swap cannot slip in between the guard and the privileged
+            // send. Log only after the send actually happened.
+            if (registrationStale() || stopped || surfaceDetached || !inputChannelOpen ||
+                !attachGate(stopped, surfaceDetached)
+            ) return@synchronized
             send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
+            log.i("-> KeyBindingRequest(keycodes=$keycodes)")
         }
-        log.i("-> KeyBindingRequest(keycodes=$keycodes)")
     }
 
     /**
