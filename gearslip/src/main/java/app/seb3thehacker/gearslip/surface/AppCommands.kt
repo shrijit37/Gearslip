@@ -21,7 +21,7 @@ object AppCommands {
     }
 
     /** Sink for the phone UI, which has no session-owned sync-frame handler. */
-    internal val uiSink: CommandSink = buildSink(logGuard) {}
+    internal val uiSink: CommandSink = buildSink(logGuard, {}, CarFocus.currentGeneration)
 
     /** Per-session sink: ExitToCar is pinned to this session's generation. */
     internal fun forSession(generation: Long, guard: SurfaceGuard, syncFrame: () -> Unit): CommandSink =
