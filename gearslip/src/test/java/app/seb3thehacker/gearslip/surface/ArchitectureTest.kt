@@ -26,6 +26,7 @@ class ArchitectureTest {
                 .filter { it.isFile && it.extension == "kt" }
                 .map { it to it.relativeTo(root).path.replace(File.separatorChar, '/') }
                 .filter { (_, relative) -> CORE_PREFIXES.any(relative::startsWith) }
+                .toList()
         }
 
         assertTrue("architecture guard found no core sources under ${roots.map { it.path }}", coreFiles.isNotEmpty())
