@@ -66,15 +66,17 @@ command API.
 keep state that outlives its session. Callbacks arrive off the main thread; a UI implementation
 dispatches to its own main thread.
 
-These rules are an architectural contract, not yet a build-enforced one. [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md)
-proposes a JVM architecture test to enforce the import boundary.
+These rules are checked by a JVM architecture test in CI; `:core-api` and `:protocol-core` make the
+pure boundary a Gradle dependency too. [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md) tracks the remaining
+gaps.
 
 ## Contract pieces
 
 1. **Version and capabilities.** A plug-in declares a protocol version and what it handles:
    frames or pixels, touch, keys, hosted app surfaces, its own settings page. `HeadunitSurface`
    now exposes a default `version = 1` and four capabilities (`PROVIDES_FRAMES`, `PROVIDES_PIXELS`,
-   `TOUCH`, `KEYS`); `SurfaceContract` refuses mismatched versions, multi-surface routing is pending.
+   `TOUCH`, `KEYS`); `SurfaceContract` refuses mismatched versions, and keyed registrations route
+   focus and input to more than one surface under one pinned generation.
 
 2. **State snapshots.** Everything a renderer needs is an immutable, pure-Kotlin value produced by
    the core: session phase, frame geometry, crop insets, day/night, vehicle data and profile, plus
@@ -93,8 +95,9 @@ proposes a JVM architecture test to enforce the import boundary.
    - `PROVIDES_FRAMES` — the plug-in returns a `FrameSource` that writes H.264 bytes to a core-owned
      `FrameOutput`. Lowest latency, but the plug-in owns an encoder.
    - `PROVIDES_PIXELS` — the renderer supplies a `Surface` through `PixelLeaseProvider` that the core
-     lends to hosted apps. The encoder-backed pixel frame source is still pending; the cheap path
-     for Compose/WebView renderers is not shippable yet.
+     lends to hosted apps. `SurfaceFrameSource` gives a renderer the core-owned encoder's input
+     surface and pumps its bytes into the car's video channel; device frame-pacing validation and a
+     shipping pixel renderer are still release gates.
 
    The existing placeholder is a `FrameSource` that feeds YUV buffers straight into `MediaCodec`
    without a drawing surface. It stays the fallback for a session with no plug-in.

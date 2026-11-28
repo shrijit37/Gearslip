@@ -65,11 +65,12 @@ one line of wiring.
 ## Known gaps
 
 This contract is a first step, not a complete plug-in system. `SurfaceContract` refuses mismatched
-versions, but multi-surface routing is still missing, though `HeadunitSurfaces.generation()` detects a swap and `SurfaceGuard`
-isolates plug-in callbacks. `SurfaceContext.snapshot` now exposes hosted-app templates, alerts,
-toasts, media and calls. `PROVIDES_PIXELS` and `PixelLeaseProvider` now let a trusted renderer lend
-a Surface to `attachSurface()`; `SurfaceFrameSource` can encode a renderer's pixels for the car,
-  though device pacing validation is still a release gate. See [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md) for the findings and the plan.
+versions, additional surfaces share one pinned generation, `HeadunitSurfaces.generation()` detects
+a swap and `SurfaceGuard` isolates plug-in callbacks. `SurfaceContext.snapshot` now exposes
+hosted-app templates, alerts, toasts, media and calls. `PROVIDES_PIXELS` and `PixelLeaseProvider`
+let a trusted renderer lend a Surface to `attachSurface()`, and `SurfaceFrameSource` can encode a
+renderer's pixels for the car; device pacing validation is still a release gate. See
+[PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md) for the findings and the plan.
 
 ## Rules
 
