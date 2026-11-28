@@ -26,15 +26,8 @@ object KeyRouting {
                 allowCore = true,
                 consumed = false,
             )
-            KeyAction.CONSUME -> {
-                val consumed = trusted && handledBySurface
-                Decision(
-                    deliverToSurface = true,
-                    // An untrusted renderer can never suppress the core's media/call actions.
-                    allowCore = !consumed,
-                    consumed = consumed,
-                )
-            }
+            // CONSUME and unbound keys share the legacy rule: offer the key, and only a trusted
+            // renderer that handled it may suppress the core's media/call actions.
             else -> {
                 val consumed = trusted && handledBySurface
                 Decision(

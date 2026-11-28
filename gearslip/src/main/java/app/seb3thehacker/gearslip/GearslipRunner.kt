@@ -32,7 +32,6 @@ import app.seb3thehacker.gearslip.surface.FrameSources
 import app.seb3thehacker.gearslip.surface.FrameSource
 import app.seb3thehacker.gearslip.surface.HeadunitSurface
 import app.seb3thehacker.gearslip.surface.KeyRouting
-import app.seb3thehacker.gearslip.surface.api.KeyAction
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.PlaceholderFrameSource
 import app.seb3thehacker.gearslip.surface.pixel.PixelLease
@@ -1118,9 +1117,10 @@ class GearslipRunner(
                     if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
                 }
             }
-            val handled = if (keyMap?.bindings?.get(keycode) == KeyAction.CORE) {
-                false
-            } else {
+            // The pure router is authoritative: ask it first whether the renderer sees the key,
+            // then feed the actual result back for the consume decision.
+            val delivery = KeyRouting.decide(keycode, trustedSurface, keyMap, handledBySurface = false)
+            val handled = if (delivery.deliverToSurface) {
                 surface?.let { current ->
                     if (registrationStale()) return@let false
                     surfaceGuard.callValue("onKey", false) {
@@ -1128,9 +1128,11 @@ class GearslipRunner(
                             current.onKey(keycode, down, longPress)
                     }
                 } ?: false
+            } else {
+                false
             }
-            val decision = KeyRouting.decide(keycode, trustedSurface, keyMap, handled)
-            if (decision.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
+            val routing = KeyRouting.decide(keycode, trustedSurface, keyMap, handled)
+            if (routing.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
                 log.i("unhandled keycode=$keycode")
             }
         }
