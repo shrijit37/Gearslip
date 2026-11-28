@@ -25,4 +25,5 @@ dependencyResolutionManagement {
 
 rootProject.name = "Gearslip"
 include(":core-api")
+include(":protocol-core")
 include(":gearslip")

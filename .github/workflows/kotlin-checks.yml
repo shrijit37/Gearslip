@@ -30,4 +30,4 @@ jobs:
         with:
           cache-read-only: ${{ github.event_name == 'pull_request' }}
       - name: Run unit tests and assemble debug APK
-        run: ./gradlew :core-api:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon
+        run: ./gradlew :core-api:test :protocol-core:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon
