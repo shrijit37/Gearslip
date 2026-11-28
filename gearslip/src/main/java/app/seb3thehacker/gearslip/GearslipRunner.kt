@@ -85,6 +85,8 @@ class GearslipRunner(
     selectionGeneration: Long = -1L,
     /** Trust captured with the surface; defaults to redacted when not supplied. */
     selectionTrusted: Boolean = false,
+    /** The registry selection this runner was created from, when the caller has one. */
+    private val selection: SurfaceSelection? = null,
     /** Pure attach gate, injectable so the stopped/detached decision is testable without a looper. */
     private val attachGate: (stopped: Boolean, detached: Boolean) -> Boolean = SurfaceDecisions::mayAttach,
 ) {
@@ -162,9 +164,9 @@ class GearslipRunner(
     @Volatile private var sessionOwner: SessionOwner? = null
     /** Pinned at construction so a swap during the handshake is detected too. */
     /** Generation captured atomically with the surface this runner was handed. */
-    private val pinnedGeneration: Long =
-        if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
-    private val trustedSurface = selectionTrusted
+    private val pinnedGeneration: Long = selection?.generation
+        ?: if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
+    private val trustedSurface = selection?.trusted ?: selectionTrusted
     /** Bound once per attach and refused once the session is released. */
     @Volatile private var sessionCommands: CommandSink = CommandSink {}
 
@@ -1362,7 +1364,7 @@ class GearslipRunner(
                 surfaceGuard.call("requestSyncFrame") { frameSource?.requestSyncFrame() }
             }
             val source = FrameSources.choose(
-                SurfaceSelection(surface, pinnedGeneration, trustedSurface),
+                selection ?: SurfaceSelection(surface, pinnedGeneration, trustedSurface),
                 surfaceContext(), spec,
                 PlaceholderFrameSource(width, height, videoFrameRate, wireless),
                 surfaceGuard,

@@ -1,6 +1,10 @@
 package app.seb3thehacker.gearslip.surface
 
 import app.seb3thehacker.gearslip.car.InMemoryContext
+import app.seb3thehacker.gearslip.CertProvider
+import app.seb3thehacker.gearslip.GearslipRunner
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
@@ -55,4 +59,29 @@ class SurfaceFactoryRoutingTest {
         assertSame(fallback, FrameSources.choose(selection, FakeContext(), spec, fallback, guard))
         assertEquals(0, base.attaches)
     }
+
+    @Test fun `a runner created from a real selection keeps its pinned generation and trust`() {
+        val produced = FakeSurface(setOf(SurfaceCapability.PROVIDES_FRAMES))
+        HeadunitSurfaces.install({ produced }, SurfaceTrust.TRUSTED)
+        val selection = HeadunitSurfaces.select(InMemoryContext())
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = selection.surface,
+            selection = selection,
+        )
+        try {
+            val pinned = GearslipRunner::class.java.getDeclaredField("pinnedGeneration").apply {
+                isAccessible = true
+            }.get(runner) as Long
+            val trusted = GearslipRunner::class.java.getDeclaredField("trustedSurface").apply {
+                isAccessible = true
+            }.get(runner) as Boolean
+            assertEquals(selection.generation, pinned)
+            assertEquals(selection.trusted, trusted)
+        } finally {
+            runner.stop()
+        }
+    }
+
+    private fun identity(): CertProvider.Identity = throw UnsupportedOperationException()
 }
