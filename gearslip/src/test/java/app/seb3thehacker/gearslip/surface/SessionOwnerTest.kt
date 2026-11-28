@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -53,23 +54,28 @@ class SessionOwnerTest {
         val second = SessionOwner(2)
         var exits = 0
 
+        val stable = CarFocus.projected
         CarFocus.attach(first)
         first.setExitHandler(1) { exits++ }
-        CarFocus.exitToCar()
+        CarFocus.exitToCar(1)
         assertEquals(1, exits)
+        assertSame(stable, CarFocus.projected) // one flow instance across sessions
 
         CarFocus.detach(first)
-        CarFocus.exitToCar() // no owner: ignored
+        CarFocus.exitToCar(1) // no owner: ignored
         assertEquals(1, exits)
 
         CarFocus.attach(second)
         second.setExitHandler(2) { exits++ }
-        CarFocus.exitToCar()
+        CarFocus.exitToCar(1) // stale generation: refused
+        assertEquals(1, exits)
+        CarFocus.exitToCar(2)
         assertEquals(2, exits)
 
         // The closed first owner cannot reach the newer session's focus state.
         assertFalse(first.setProjected(1, false))
         CarFocus.detach(second)
+        assertSame(stable, CarFocus.projected)
         assertTrue(CarFocus.projected.value)
     }
 

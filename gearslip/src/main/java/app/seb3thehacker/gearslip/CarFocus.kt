@@ -1,51 +1,70 @@
 package app.seb3thehacker.gearslip
 
 import app.seb3thehacker.gearslip.surface.SessionOwner
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
- * Adapter for the attached session's focus state.
+ * Stable adapter for the attached session's focus state.
  *
- * The mutable state and the exit handler live in [SessionOwner], one per session. A renderer or a
- * stale session can no longer change focus or ask the car to take the screen back: every mutation
- * goes through the owner's generation check. With no session attached the adapter reports the
- * car as projected and silently ignores requests.
+ * The mutable state and exit handler live in one [SessionOwner] per session; this object only
+ * mirrors its value into a single stable flow, so collectors acquired before a session swap keep
+ * receiving updates. Mutations require the generation pinned by the caller; a stale session cannot
+ * change focus or ask the car to take the screen back after a newer session attached.
  */
 object CarFocus {
 
+    private val projectedFlow = MutableStateFlow(true)
+    val projected: StateFlow<Boolean> = projectedFlow.asStateFlow()
+
     @Volatile private var owner: SessionOwner? = null
-    private val detached = MutableStateFlow(true)
+    @Volatile private var generation = -1L
+    private var collector: Job? = null
+    private val scope = CoroutineScope(Dispatchers.Default)
 
-    /** False while the car shows its own interface. */
-    val projected: StateFlow<Boolean> get() = owner?.projected ?: detached
-
-    /** Attaches the owner created for this session. */
     fun attach(owner: SessionOwner) {
         this.owner = owner
+        this.generation = owner.generation
+        collector?.cancel()
+        collector = scope.launch { owner.projected.collect { projectedFlow.value = it } }
     }
 
-    /** Detaches and closes the owner so no late focus change can reach a newer session. */
     fun detach(owner: SessionOwner) {
         if (this.owner === owner) {
+            collector?.cancel()
+            collector = null
             owner.close()
             this.owner = null
+            generation = -1L
+            projectedFlow.value = true
         }
     }
 
     /** Installs the native exit handler on the current session only. */
-    fun setExitHandler(handler: (() -> Unit)?) {
+    fun setExitHandler(expectedGeneration: Long, handler: (() -> Unit)?) {
         val current = owner ?: return
-        current.setExitHandler(current.generation, handler)
+        current.setExitHandler(expectedGeneration, handler)
     }
 
-    /** Asks the car to show its own interface. Does nothing when no car is connected. */
-    fun exitToCar() {
+    fun setExitHandler(handler: (() -> Unit)?) = setExitHandler(generation, handler)
+
+    /** Asks the car to show its own interface. Does nothing for a stale or absent session. */
+    fun exitToCar(expectedGeneration: Long) {
         val current = owner ?: return
-        current.requestExit(current.generation)
+        current.requestExit(expectedGeneration)
     }
 
-    internal fun set(projected: Boolean) {
-        owner?.let { it.setProjected(it.generation, projected) }
+    fun exitToCar() = exitToCar(generation)
+
+    internal fun set(expectedGeneration: Long, projected: Boolean) {
+        val current = owner ?: return
+        current.setProjected(expectedGeneration, projected)
     }
+
+    internal fun set(projected: Boolean) = set(generation, projected)
 }

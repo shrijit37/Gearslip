@@ -250,6 +250,16 @@ class GearslipRunner(
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
         SessionReport.begin(wireless)
         log.i("--- session starting ---")
+        // The state owner exists for the whole session, before the first phase is published, so
+        // handshake and failure phases are recorded too.
+        sessionOwner?.let { previous ->
+            CarFocus.detach(previous)
+            SessionStatus.detach(previous)
+        }
+        val owner = SessionOwner(sessionGeneration.incrementAndGet())
+        sessionOwner = owner
+        CarFocus.attach(owner)
+        SessionStatus.attach(owner)
         SessionStatus.connecting("Connected to the head unit")
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
@@ -1328,11 +1338,7 @@ class GearslipRunner(
             sessionState?.stop()
             // The only renderer installed today is the app's own placeholder; external
             // plug-ins (Phase 5) must be constructed with trusted = false.
-            val owner = SessionOwner(sessionGeneration.incrementAndGet())
-            sessionOwner = owner
-            CarFocus.attach(owner)
-            SessionStatus.attach(owner)
-            val state = SessionState(owner.generation, trusted = trustedSurface)
+            val state = SessionState(requireNotNull(sessionOwner).generation, trusted = trustedSurface)
             state.watchGeneration {
                 val stale = registrationStale()
                 // A swap must also stop the old frame source and detach the old renderer; freezing

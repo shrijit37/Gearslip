@@ -22,16 +22,26 @@ object SessionStatus {
     enum class Link { CABLE, WIRELESS }
 
     @Volatile private var owner: SessionOwner? = null
+    @Volatile private var pinnedGeneration = -1L
 
     /** Makes [owner] the authoritative phase owner for this session. */
-    fun attach(owner: SessionOwner) { this.owner = owner }
-
-    /** Drops the owner at session end; later phase writes from it are refused by its generation. */
-    fun detach(owner: SessionOwner) { if (this.owner === owner) this.owner = null }
-
-    private fun ownedPhase(phase: SessionPhase) {
-        owner?.let { it.setPhase(it.generation, phase) }
+    fun attach(owner: SessionOwner) {
+        this.owner = owner
+        pinnedGeneration = owner.generation
     }
+
+    /** Closes the owner at session end; later phase writes from it are refused. */
+    fun detach(owner: SessionOwner) {
+        if (this.owner === owner) {
+            owner.close()
+            this.owner = null
+            pinnedGeneration = -1L
+        }
+    }
+
+    /** Reports the phase to the owner using the caller's pinned generation. */
+    private fun ownedPhase(phase: SessionPhase): Boolean =
+        owner?.setPhase(pinnedGeneration, phase) ?: false
 
     private val flow = MutableStateFlow(
         Snapshot(
@@ -44,7 +54,7 @@ object SessionStatus {
     val state: StateFlow<Snapshot> = flow
 
     fun connecting(stage: String) {
-        ownedPhase(SessionPhase.CONNECTING)
+        if (!ownedPhase(SessionPhase.CONNECTING)) return
         flow.value = Snapshot(Phase.CONNECTING, "Connecting", stage)
     }
 
@@ -55,19 +65,19 @@ object SessionStatus {
     }
 
     fun projecting() {
-        ownedPhase(SessionPhase.PROJECTING)
+        if (!ownedPhase(SessionPhase.PROJECTING)) return
         flow.value = Snapshot(Phase.PROJECTING, "Projecting", "Streaming to the head unit.")
     }
 
     fun failed(headline: String, detail: String) {
-        ownedPhase(SessionPhase.FAILED)
+        if (!ownedPhase(SessionPhase.FAILED)) return
         flow.value = Snapshot(Phase.FAILED, headline, detail)
     }
 
     /** Keeps an earlier failure visible: a rejection is followed by a disconnect every time. */
     fun disconnected() {
         if (flow.value.phase == Phase.FAILED) return
-        ownedPhase(SessionPhase.DISCONNECTED)
+        if (!ownedPhase(SessionPhase.DISCONNECTED)) return
         flow.value = Snapshot(Phase.DISCONNECTED, "Disconnected", "The head unit is no longer connected.")
     }
 }

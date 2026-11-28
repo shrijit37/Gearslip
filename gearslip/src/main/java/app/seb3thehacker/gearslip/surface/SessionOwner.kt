@@ -4,6 +4,7 @@ import app.seb3thehacker.gearslip.surface.api.SessionPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 
 /**
  * The single owner of mutable session state.
@@ -47,7 +48,8 @@ class SessionOwner(val generation: Long) {
     /** Asks the car to show its own interface; refused once this session is closed. */
     fun requestExit(expectedGeneration: Long): Boolean {
         if (!authorized(expectedGeneration)) return false
-        exitHandler?.invoke()
+        val handler = exitHandler ?: return false
+        handler()
         return true
     }
 
@@ -61,7 +63,7 @@ class SessionOwner(val generation: Long) {
 
     private fun authorized(expectedGeneration: Long): Boolean {
         if (!closed && expectedGeneration == generation) return true
-        _rejected.value++
+        _rejected.update { it + 1 }
         return false
     }
 }
