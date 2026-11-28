@@ -143,10 +143,10 @@ object CarServices {
     }
 
     /** Undoes [stopNav]'s hold so the last map app comes back, same as it would after a restart. */
-    suspend fun reconnectNav(frame: CarEnvironment.Frame) {
-        val generation = session?.generation ?: return
+    suspend fun reconnectNav(frame: CarEnvironment.Frame, expectedGeneration: Long) {
+        if (!owns(expectedGeneration)) return
         navStopped = false
-        autostart(frame, generation)
+        autostart(frame, expectedGeneration)
     }
 
     // --- browse (non-navigation templated apps) -------------------------------------------

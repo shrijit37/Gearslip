@@ -398,8 +398,7 @@ class GearslipRunner(
                 if (stopped) return
                 if (read < 0) {
                     log.w("head unit closed the connection (EOF) while in state $state")
-                    reportDisconnect(owner)
-                    return
+                    return // the finally block reports the disconnect for every non-stopped exit
                 }
                 if (read == 0) continue
                 parser.append(chunk, read)
@@ -413,12 +412,14 @@ class GearslipRunner(
             log.e("transport failed in state $state", t)
             val link = if (wireless) SessionReport.Category.WIFI else SessionReport.Category.USB
             SessionReport.fail(link, "transport failed", t, state.name)
-            reportDisconnect(owner)
         } finally {
             // The car hung up between our service discovery request and its answer: try the
             // other kind of request with this car next time (see [ServiceDiscoveryQuirks]).
             if (!stopped && state == State.WAIT_SDR) ServiceDiscoveryQuirks.droppedAfter(tls.headUnitKey, plainDiscovery)
             running = false
+            // One common exit path for the reader: EOF, transport failure and a writer that
+            // cleared running all tear down the apps this session owns before any owner is detached.
+            if (!stopped) reportDisconnect(owner)
             cancelAutostart()
             // As in stop(), free an encoder waiting on an ack before asking it to stop: EOF is
             // just as likely to land while the frame window is full.
