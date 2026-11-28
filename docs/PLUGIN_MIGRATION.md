@@ -143,7 +143,7 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 
 ## Phased plan
 
-Each phase ends with a green `./gradlew :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
+Each phase ends with a green `./gradlew :core-api:test :gearslip:testDebugUnitTest :gearslip:assembleDebug --no-daemon`
 and a docs update. Do not combine phases into one large PR.
 
 ### Phase 0 — Freeze the boundary (no behavior change) — **done**
@@ -201,7 +201,7 @@ and a docs update. Do not combine phases into one large PR.
 
 ### Phase 4 — Split modules
 
-- Candidate modules: `:core-api` (pure models and contracts), `:protocol-core`, `:car-app-host`,
+- Done: `:core-api` (pure models and contracts) is a JVM module; remaining candidates: `:protocol-core`, `:car-app-host`,
   `:surface-placeholder`, `:surface-compose`, `:surface-web`, `:app` (phone UI, updater, wiring).
 - Keep `applicationId`, shared signing, monotonic `versionCode`, ABI splits and APK naming in the
   app module, per [AGENTS.md](../AGENTS.md). Move the `-keep class androidx.car.app.**` rule with
