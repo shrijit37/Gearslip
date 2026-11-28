@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * The single owner of mutable session state.
@@ -14,6 +15,11 @@ import kotlinx.coroutines.flow.update
  * cannot change the state of a newer one. Plug-ins only ever receive read-only snapshots; they
  * never hold this owner.
  */
+object SessionGenerations {
+    private val counter = AtomicLong()
+    fun next(): Long = counter.incrementAndGet()
+}
+
 class SessionOwner(val generation: Long) {
 
     private val _phase = MutableStateFlow(SessionPhase.IDLE)

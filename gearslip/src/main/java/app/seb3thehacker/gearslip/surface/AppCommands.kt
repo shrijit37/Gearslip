@@ -27,7 +27,7 @@ object AppCommands {
 
     private fun buildSink(guard: SurfaceGuard, syncFrame: () -> Unit) = SurfaceCommands(
         setAudioTransport = { CarSettings.setPipeAudio(it) },
-        exitToCar = { CarFocus.exitToCar() },
+        exitToCar = { CarFocus.exitToCar(CarFocus.currentGeneration) },
         requestFocus = { _ ->
             // Deliberately ignored, with a log: focus follows the car's video-focus messages.
             // Letting a renderer write CarFocus.projected contradicts the head unit's own state.

@@ -40,6 +40,7 @@ import app.seb3thehacker.gearslip.surface.SurfaceCapability
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.SessionState
 import app.seb3thehacker.gearslip.surface.SessionOwner
+import app.seb3thehacker.gearslip.surface.SessionGenerations
 import app.seb3thehacker.gearslip.surface.SurfaceDecisions
 import app.seb3thehacker.gearslip.surface.SurfaceGuard
 import app.seb3thehacker.gearslip.surface.VideoSpec
@@ -155,7 +156,6 @@ class GearslipRunner(
     @Volatile private var pixelDetached = false
     @Volatile private var pixelReleased = false
     /** Monotonic per-runner generation: the wall clock can repeat or move backwards. */
-    private val sessionGeneration = AtomicLong(0)
     /** The one owner of this session's mutable phase/focus state. */
     @Volatile private var sessionOwner: SessionOwner? = null
     /** Pinned at construction so a swap during the handshake is detected too. */
@@ -256,7 +256,7 @@ class GearslipRunner(
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
         }
-        val owner = SessionOwner(sessionGeneration.incrementAndGet())
+        val owner = SessionOwner(SessionGenerations.next())
         sessionOwner = owner
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
@@ -1536,7 +1536,7 @@ class GearslipRunner(
             // The head unit repeats this while it waits for frames; only start once.
             if (!projected) return
             videoStarted = true
-            CarFocus.setExitHandler(::requestNativeFocus)
+            CarFocus.setExitHandler(requireNotNull(sessionOwner).generation, ::requestNativeFocus)
             log.i("PHASE A COMPLETE - video focus granted; starting video source")
             startVideoSource()
             surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
@@ -1544,7 +1544,7 @@ class GearslipRunner(
         }
         if (projected == videoProjected) return
         videoProjected = projected
-        CarFocus.set(projected)
+        CarFocus.set(requireNotNull(sessionOwner).generation, projected)
         surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(projected) } }
         if (projected) {
             log.i("the car handed its screen back - restarting the stream")

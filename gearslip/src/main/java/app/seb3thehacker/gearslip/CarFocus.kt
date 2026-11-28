@@ -27,14 +27,16 @@ object CarFocus {
     private var collector: Job? = null
     private val scope = CoroutineScope(Dispatchers.Default)
 
-    fun attach(owner: SessionOwner) {
+    val currentGeneration: Long get() = generation
+
+    @Synchronized fun attach(owner: SessionOwner) {
         this.owner = owner
         this.generation = owner.generation
         collector?.cancel()
         collector = scope.launch { owner.projected.collect { projectedFlow.value = it } }
     }
 
-    fun detach(owner: SessionOwner) {
+    @Synchronized fun detach(owner: SessionOwner) {
         if (this.owner === owner) {
             collector?.cancel()
             collector = null
@@ -51,20 +53,15 @@ object CarFocus {
         current.setExitHandler(expectedGeneration, handler)
     }
 
-    fun setExitHandler(handler: (() -> Unit)?) = setExitHandler(generation, handler)
-
     /** Asks the car to show its own interface. Does nothing for a stale or absent session. */
     fun exitToCar(expectedGeneration: Long) {
         val current = owner ?: return
         current.requestExit(expectedGeneration)
     }
 
-    fun exitToCar() = exitToCar(generation)
-
     internal fun set(expectedGeneration: Long, projected: Boolean) {
         val current = owner ?: return
         current.setProjected(expectedGeneration, projected)
     }
 
-    internal fun set(projected: Boolean) = set(generation, projected)
 }
