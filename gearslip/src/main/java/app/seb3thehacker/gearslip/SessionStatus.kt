@@ -61,35 +61,34 @@ object SessionStatus {
 
     val state: StateFlow<Snapshot> = flow
 
-    fun connecting(stage: String, expectedGeneration: Long? = null) {
-        if (!ownedPhase(SessionPhase.CONNECTING, expectedGeneration)) return
+    fun connecting(stage: String, expectedGeneration: Long? = null) = synchronized(this) {
+        if (!ownedPhase(SessionPhase.CONNECTING, expectedGeneration)) return@synchronized
         flow.value = Snapshot(Phase.CONNECTING, "Connecting", stage)
     }
 
     /** Still connecting after [GearslipRunner]'s patience ran out: Home says what to try. */
-    fun stillConnecting(link: Link, expectedGeneration: Long? = null) {
-        val current = owner
-        // A phone-UI call has no generation; it still updates the visible hint but does not claim
-        // to advance session-owned state.
-        if (current != null && expectedGeneration != null && expectedGeneration != current.generation) return
+    fun stillConnecting(link: Link, expectedGeneration: Long? = null) = synchronized(this) {
+        // A phone-UI hint has no generation and is still allowed; a runner hint must own a live
+        // session, otherwise a late callback can update the hint after detach.
+        if (expectedGeneration != null && owner?.generation != expectedGeneration) return@synchronized
         val now = flow.value
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
 
-    fun projecting(expectedGeneration: Long? = null) {
-        if (!ownedPhase(SessionPhase.PROJECTING, expectedGeneration)) return
+    fun projecting(expectedGeneration: Long? = null) = synchronized(this) {
+        if (!ownedPhase(SessionPhase.PROJECTING, expectedGeneration)) return@synchronized
         flow.value = Snapshot(Phase.PROJECTING, "Projecting", "Streaming to the head unit.")
     }
 
-    fun failed(headline: String, detail: String, expectedGeneration: Long? = null) {
-        if (!ownedPhase(SessionPhase.FAILED, expectedGeneration)) return
+    fun failed(headline: String, detail: String, expectedGeneration: Long? = null) = synchronized(this) {
+        if (!ownedPhase(SessionPhase.FAILED, expectedGeneration)) return@synchronized
         flow.value = Snapshot(Phase.FAILED, headline, detail)
     }
 
     /** Keeps an earlier failure visible: a rejection is followed by a disconnect every time. */
-    fun disconnected(expectedGeneration: Long? = null) {
-        if (flow.value.phase == Phase.FAILED) return
-        if (!ownedPhase(SessionPhase.DISCONNECTED, expectedGeneration)) return
+    fun disconnected(expectedGeneration: Long? = null) = synchronized(this) {
+        if (flow.value.phase == Phase.FAILED) return@synchronized
+        if (!ownedPhase(SessionPhase.DISCONNECTED, expectedGeneration)) return@synchronized
         flow.value = Snapshot(Phase.DISCONNECTED, "Disconnected", "The head unit is no longer connected.")
     }
 }

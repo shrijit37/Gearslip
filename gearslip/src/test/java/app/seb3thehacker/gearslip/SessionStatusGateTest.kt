@@ -31,6 +31,7 @@ class SessionStatusGateTest {
         }
         val before = SessionStatus.state.value
         SessionStatus.disconnected(owner.generation)
+        SessionStatus.stillConnecting(SessionStatus.Link.CABLE, owner.generation)
         assertEquals(before, SessionStatus.state.value)
         assertEquals(1, owner.rejected.value)
     }
