@@ -31,7 +31,7 @@ enum class SurfaceCapability {
  * must dispatch to their own main thread; the core deliberately knows nothing about handlers.
  */
 interface HeadunitSurface {
-    /** Contract version. A surface with any other value is refused at install and at selection. */
+    /** Contract version; `HeadunitSurfaces` refuses a different value at install and selection. */
     val version: Int get() = 1
 
     val id: String
