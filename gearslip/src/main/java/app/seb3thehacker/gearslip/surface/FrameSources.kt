@@ -10,10 +10,11 @@ package app.seb3thehacker.gearslip.surface
  */
 internal object FrameSources {
     /**
-     * Chooses a source from one atomic [SurfaceSelection] rather than from a bare surface, so the
-     * generation and trust captured by the registry cannot be split from the instance used here.
+     * Convenience for callers that already hold a registry selection; it projects the selected
+     * surface into the bare overload. Trust and generation are not checked here: trust gates the
+     * redacted snapshot and key interception, not frame production, and the runner pins the
+     * generation separately before it attaches.
      */
-    /** Convenience for callers that already hold a registry selection. */
     fun choose(
         selection: SurfaceSelection,
         context: SurfaceContext,
