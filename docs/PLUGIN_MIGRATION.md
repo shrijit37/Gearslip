@@ -71,8 +71,10 @@
    but one surface still owns the screen end to end.
 
 7. **Only encoded frames are accepted by default.** `FrameSource` still requires the plug-in to
-   produce H.264. `PROVIDES_PIXELS` and `PixelLeaseProvider` now let a renderer supply a Surface that
-   the core lends to hosted apps, but no encoder-backed pixel frame source ships yet.
+   produce H.264 unless it uses the new `SurfaceFrameSource`: the core owns an H.264 encoder, hands
+   its input Surface to the renderer and pumps the encoded bytes, with bitrate and keyframe policy
+   unchanged. `PROVIDES_PIXELS` and `PixelLeaseProvider` still let a renderer lend a Surface to
+   hosted apps. What is missing is a shipping pixel renderer and device frame-pacing validation.
 
 8. **UI policy still lives in the core.** `car/CarKeys.kt:59-100` consumes media and call keys itself
    and publishes `screenKeys` to a flow with no subscriber. `CarFocus.exitToCar()` now goes through
@@ -244,10 +246,10 @@ silently dropped; each names the work that is actually blocking it.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
   the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
   is pending, and renderers cannot supply their own key maps (finding 8).
-- **Encoder-backed pixel frames (Phase 3 / finding 7).** The lease API and `attachSurface` caller
-  exist, but no `FrameSource` consumes the renderer's pixels into H.264. That needs a MediaCodec
-  input-surface implementation and frame-pacing measurements on a device; it cannot be validated by
-  the pure-JVM suite.
+- **Encoder-backed pixel frames (Phase 3 / finding 7).** `SurfaceFrameSource` now consumes a
+  renderer's pixels into H.264 and shares the placeholder's pure encoder defaults. It is not wired
+  to a shipping pixel renderer: that needs a renderer that draws into the encoder's input Surface,
+  plus frame-pacing measurements on a device, which the pure-JVM suite cannot provide.
 - **Module split (Phase 4).** `:core-api` and `:protocol-core` are extracted as pure JVM modules.
   The remaining candidates (`:car-app-host`, `:surface-placeholder`, `:surface-compose`, `:app`)
   must keep one application id, signing key and monotonic version code in the app module and update
