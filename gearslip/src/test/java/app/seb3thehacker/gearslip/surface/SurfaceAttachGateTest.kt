@@ -2,6 +2,8 @@ package app.seb3thehacker.gearslip.surface
 
 import app.seb3thehacker.gearslip.CertProvider
 import app.seb3thehacker.gearslip.GearslipRunner
+import app.seb3thehacker.gearslip.ServiceDiscovery
+import kotlinx.coroutines.CompletableDeferred
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import org.junit.Assert.assertEquals
@@ -57,6 +59,34 @@ class SurfaceAttachGateTest {
             }
             invokeStart(runner)
             assertEquals(listOf(true to false), seen)
+            assertEquals(0, surface.attaches)
+        } finally {
+            runner.stop()
+        }
+    }
+
+    @Test fun `the runner re-checks the gate under the surface lock`() {
+        val surface = FakeSurface(setOf(SurfaceCapability.PROVIDES_FRAMES))
+        var calls = 0
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = surface,
+            // Allow the entry check, then refuse the re-check under surfaceLock.
+            attachGate = { _, _ -> ++calls == 1 },
+        )
+        try {
+            GearslipRunner::class.java.getDeclaredField("videoConfigs").apply {
+                isAccessible = true
+                set(runner, listOf(ServiceDiscovery.VideoConfig(resolution = 1, frameRate = 2, density = 160)))
+            }
+            // The autostart scope needs Android's main looper, which no pure JVM test has. A
+            // placeholder job makes that one block a no-op; the gate re-check is what we test.
+            GearslipRunner::class.java.getDeclaredField("autostartJob").apply {
+                isAccessible = true
+                set(runner, CompletableDeferred(Unit))
+            }
+            invokeStart(runner)
+            assertEquals(2, calls)
             assertEquals(0, surface.attaches)
         } finally {
             runner.stop()
