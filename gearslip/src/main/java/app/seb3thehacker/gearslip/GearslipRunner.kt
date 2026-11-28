@@ -175,6 +175,8 @@ class GearslipRunner(
         ?: if (selectionGeneration >= 0) selectionGeneration else HeadunitSurfaces.generation()
     private val trustedSurface = selection?.trusted ?: selectionTrusted
     /** Primary first, then additional surfaces pinned to this session's generation. */
+    /** -1 when the selection was headless: then every registration is an additional surface. */
+    private val primaryIndex = if (surface != null) 0 else -1
     private val surfaces: List<SurfaceRegistration> = buildList {
         if (surface != null) add(SurfaceRegistration(surface.id, surface, trustedSurface, pinnedGeneration))
         val extras = selection?.others ?: otherSurfaces
@@ -208,8 +210,8 @@ class GearslipRunner(
 
     /** Attaches additional surfaces once per session; the primary's source stays the encoder. */
     private fun attachAdditionalSurfaces(spec: VideoSpec) {
-        for (registration in surfaces.drop(1)) {
-            if (registrationStale()) continue
+        for ((index, registration) in surfaces.withIndex()) {
+            if (index == primaryIndex || registrationStale()) continue
             // Each renderer gets a context built with its own trust, not the primary's bit.
             var provided: FrameSource? = null
             surfaceGuard.call("attach") {
@@ -297,7 +299,8 @@ class GearslipRunner(
             }
             // Only the primary's release controls the session-wide attach/key-binding gate: a
             // contained extra failure must not disable the transport path.
-            surfaceDetached = surfaces.isEmpty() || detachedSurfaces[0]
+            // With no primary surface, an extra's failure must not gate the session either.
+            surfaceDetached = primaryIndex < 0 || detachedSurfaces[primaryIndex]
         }
     }
 

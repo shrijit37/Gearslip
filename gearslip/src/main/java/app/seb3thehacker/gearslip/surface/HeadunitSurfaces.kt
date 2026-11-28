@@ -131,6 +131,8 @@ object HeadunitSurfaces {
         val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
         val capturedExtras = extras.toList()
+        val capturedFactory = factory
+        val capturedInstalled = installed
         val produced = if (context != null) factory?.invoke(context.applicationContext) else null
         val surface = when {
             produced != null && !SurfaceContract.accepts(produced.version) -> {
@@ -147,10 +149,8 @@ object HeadunitSurfaces {
         val freshExtras = extras.toList()
         // A reentrant change to one extra must not throw away the primary surface or the other
         // extras: scope the invalidation to the slots that actually changed.
-        val extrasChanged = freshExtras != capturedExtras
-        val generationChanged = freshGeneration != capturedGeneration
         val primaryChanged = (trust == SurfaceTrust.TRUSTED) != capturedTrusted ||
-            (generationChanged && !extrasChanged)
+            installed !== capturedInstalled || factory !== capturedFactory
         SurfaceSelection(
             surface = if (primaryChanged) null else surface,
             generation = freshGeneration,
