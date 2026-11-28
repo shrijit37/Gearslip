@@ -179,8 +179,11 @@ class GearslipRunner(
     private val primaryIndex = if (surface != null) 0 else -1
     private val surfaces: List<SurfaceRegistration> = buildList {
         if (surface != null) add(SurfaceRegistration(surface.id, surface, trustedSurface, pinnedGeneration))
-        val extras = selection?.others ?: otherSurfaces
-        addAll(extras.filter { it.generation == pinnedGeneration && it.surface !== surface })
+        // Both sources are kept: a caller may pass the original registry selection and explicit
+        // test registrations at the same time. Deduplicate by instance so no surface is routed twice.
+        val extras = selection?.others.orEmpty() + otherSurfaces
+        addAll(extras.filter { it.generation == pinnedGeneration && it.surface !== surface }
+            .distinctBy { it.surface })
     }
 
     /** Per-surface detach state: a failed detach stays retryable without re-detaching its peers. */

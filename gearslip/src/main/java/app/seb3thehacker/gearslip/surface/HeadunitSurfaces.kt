@@ -88,6 +88,11 @@ object HeadunitSurfaces {
     fun installSurface(key: String, surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
         if (!SurfaceContract.accepts(surface.version)) {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            // The caller supplied this instance; give it the same cleanup hook a refused factory
+            // surface gets, so a version mismatch cannot leak renderer resources.
+            runCatching { surface.detach() }.onFailure {
+                GearslipLog.w("surface: detach of refused ${surface.id} failed: ${it.message}")
+            }
             return@synchronized false
         }
         // Two keys for one instance would deliver every callback twice; replacing a key would
@@ -111,6 +116,11 @@ object HeadunitSurfaces {
     fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
         if (!SurfaceContract.accepts(surface.version)) {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            // The caller supplied this instance; give it the same cleanup hook a refused factory
+            // surface gets, so a version mismatch cannot leak renderer resources.
+            runCatching { surface.detach() }.onFailure {
+                GearslipLog.w("surface: detach of refused ${surface.id} failed: ${it.message}")
+            }
             return@synchronized false
         }
         if (factory == null && installed == null) {
@@ -130,7 +140,6 @@ object HeadunitSurfaces {
     fun select(context: Context?): SurfaceSelection = synchronized(this) {
         // Capture identity and trust BEFORE running plug-in code. synchronized is reentrant, so a
         // factory that installs itself from inside invoke() would otherwise pick its own trust.
-        val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
         val capturedExtras = extras.toList()
         val capturedFactory = factory
