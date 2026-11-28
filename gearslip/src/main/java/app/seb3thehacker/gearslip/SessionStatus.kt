@@ -1,5 +1,7 @@
 package app.seb3thehacker.gearslip
 
+import app.seb3thehacker.gearslip.surface.SessionOwner
+import app.seb3thehacker.gearslip.surface.api.SessionPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -19,6 +21,32 @@ object SessionStatus {
 
     enum class Link { CABLE, WIRELESS }
 
+    @Volatile private var owner: SessionOwner? = null
+    /** Makes [owner] the authoritative phase owner for this session. */
+    @Synchronized fun attach(owner: SessionOwner) {
+        this.owner = owner
+    }
+
+    /** Closes the owner at session end; later phase writes from it are refused. */
+    @Synchronized fun detach(owner: SessionOwner) {
+        if (this.owner === owner) {
+            owner.close()
+            this.owner = null
+        }
+    }
+
+    /**
+     * Reports the phase to the owner using the generation presented by the caller. With no owner
+     * attached (phone-screen errors before a session starts) the UI snapshot is still published.
+     */
+    private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean {
+        // Phone-screen errors have no session generation; they still belong on the UI snapshot even
+        // while a session is attached, but they do not claim to advance session-owned phase.
+        val current = owner ?: return true
+        val expected = expectedGeneration ?: return true
+        return current.setPhase(expected, phase)
+    }
+
     private val flow = MutableStateFlow(
         Snapshot(
             Phase.IDLE,
@@ -29,27 +57,35 @@ object SessionStatus {
 
     val state: StateFlow<Snapshot> = flow
 
-    fun connecting(stage: String) {
+    fun connecting(stage: String, expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.CONNECTING, expectedGeneration)) return
         flow.value = Snapshot(Phase.CONNECTING, "Connecting", stage)
     }
 
     /** Still connecting after [GearslipRunner]'s patience ran out: Home says what to try. */
-    fun stillConnecting(link: Link) {
+    fun stillConnecting(link: Link, expectedGeneration: Long? = null) {
+        val current = owner
+        // A phone-UI call has no generation; it still updates the visible hint but does not claim
+        // to advance session-owned state.
+        if (current != null && expectedGeneration != null && expectedGeneration != current.generation) return
         val now = flow.value
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
 
-    fun projecting() {
+    fun projecting(expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.PROJECTING, expectedGeneration)) return
         flow.value = Snapshot(Phase.PROJECTING, "Projecting", "Streaming to the head unit.")
     }
 
-    fun failed(headline: String, detail: String) {
+    fun failed(headline: String, detail: String, expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.FAILED, expectedGeneration)) return
         flow.value = Snapshot(Phase.FAILED, headline, detail)
     }
 
     /** Keeps an earlier failure visible: a rejection is followed by a disconnect every time. */
-    fun disconnected() {
+    fun disconnected(expectedGeneration: Long? = null) {
         if (flow.value.phase == Phase.FAILED) return
+        if (!ownedPhase(SessionPhase.DISCONNECTED, expectedGeneration)) return
         flow.value = Snapshot(Phase.DISCONNECTED, "Disconnected", "The head unit is no longer connected.")
     }
 }

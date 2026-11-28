@@ -39,6 +39,8 @@ import app.seb3thehacker.gearslip.surface.RedactedFlows
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.SessionState
+import app.seb3thehacker.gearslip.surface.SessionOwner
+import app.seb3thehacker.gearslip.surface.SessionGenerations
 import app.seb3thehacker.gearslip.surface.SurfaceDecisions
 import app.seb3thehacker.gearslip.surface.SurfaceGuard
 import app.seb3thehacker.gearslip.surface.VideoSpec
@@ -153,8 +155,8 @@ class GearslipRunner(
     @Volatile private var pixelProvider: PixelLeaseProvider? = null
     @Volatile private var pixelDetached = false
     @Volatile private var pixelReleased = false
-    /** Monotonic per-runner generation: the wall clock can repeat or move backwards. */
-    private val sessionGeneration = AtomicLong(0)
+    /** The one owner of this session's mutable phase/focus state. */
+    @Volatile private var sessionOwner: SessionOwner? = null
     /** Pinned at construction so a swap during the handshake is detected too. */
     /** Generation captured atomically with the surface this runner was handed. */
     private val pinnedGeneration: Long =
@@ -247,7 +249,17 @@ class GearslipRunner(
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
         SessionReport.begin(wireless)
         log.i("--- session starting ---")
-        SessionStatus.connecting("Connected to the head unit")
+        // The state owner exists for the whole session, before the first phase is published, so
+        // handshake and failure phases are recorded too.
+        sessionOwner?.let { previous ->
+            CarFocus.detach(previous)
+            SessionStatus.detach(previous)
+        }
+        val owner = SessionOwner(SessionGenerations.next())
+        sessionOwner = owner
+        CarFocus.attach(owner)
+        SessionStatus.attach(owner)
+        SessionStatus.connecting("Connected to the head unit", sessionOwner?.generation)
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
         // The head unit speaks first, and some give up if the phone doesn't read within about a
@@ -321,8 +333,6 @@ class GearslipRunner(
         running = false
         cancelAutostart()
         writer.shutdownNow()
-        CarFocus.request = null
-        CarFocus.set(true)
         synchronized(ackLock) { ackLock.notifyAll() } // free an encoder waiting on an ack
         releaseSurface()
         CarAudio.openSink = null
@@ -342,7 +352,11 @@ class GearslipRunner(
         lastSensorNight = null
         CarEnvironment.setSensorNight(null) // back to the clock until a car says otherwise
         CarServices.pausePhoneMedia()
-        SessionStatus.disconnected()
+        SessionStatus.disconnected(sessionOwner?.generation)
+        sessionOwner?.let { owner ->
+            CarFocus.detach(owner)
+            SessionStatus.detach(owner)
+        }
     }
 
     private fun handleFrame(frame: Frames.Frame) {
@@ -431,7 +445,7 @@ class GearslipRunner(
         val detail = if (messageId == MSG_FRAMING_ERROR) "framing error" else "unexpected message"
         log.w("head unit terminated the protocol: $detail")
         SessionReport.fail(SessionReport.Category.UNKNOWN, detail, state.name, "protocol $messageId")
-        SessionStatus.failed("Protocol error", "The head unit reported a $detail.")
+        SessionStatus.failed("Protocol error", "The head unit reported a $detail.", sessionOwner?.generation)
         running = false
     }
 
@@ -460,7 +474,7 @@ class GearslipRunner(
         log.i("-> ByeByeResponse")
         drainWriterOnExit = true
         running = false
-        SessionStatus.disconnected()
+        SessionStatus.disconnected(sessionOwner?.generation)
     }
 
     private fun onVersionRequest(body: ByteArray) {
@@ -481,11 +495,11 @@ class GearslipRunner(
             authenticationFailed = true
             drainWriterOnExit = true
             running = false
-            SessionStatus.failed("Unsupported protocol", "The head unit requested protocol $major.$minor.")
+            SessionStatus.failed("Unsupported protocol", "The head unit requested protocol $major.$minor.", sessionOwner?.generation)
             return
         }
         state = State.TLS_HANDSHAKE
-        SessionStatus.connecting("Securing the link")
+        SessionStatus.connecting("Securing the link", sessionOwner?.generation)
         log.i("awaiting ClientHello - the head unit is the TLS client, we are the server")
     }
 
@@ -503,6 +517,7 @@ class GearslipRunner(
             SessionStatus.failed(
                 "Secure connection failed",
                 "The secure handshake could not be completed. Check the session log for details.",
+                sessionOwner?.generation,
             )
             state = State.DONE
             authenticationFailed = true
@@ -531,7 +546,7 @@ class GearslipRunner(
             0 -> {
                 log.i("STATUS_SUCCESS - certificate accepted; confirming with service discovery")
                 state = State.WAIT_SDR
-                SessionStatus.connecting("Certificate accepted - discovering services")
+                SessionStatus.connecting("Certificate accepted - discovering services", sessionOwner?.generation)
                 sendServiceDiscoveryRequest()
             }
             -2, -23, -24 -> {
@@ -544,6 +559,7 @@ class GearslipRunner(
                 SessionStatus.failed(
                     "Head unit rejected the certificate",
                     reason,
+                    sessionOwner?.generation,
                 )
                 state = State.DONE
                 authenticationFailed = true
@@ -558,6 +574,7 @@ class GearslipRunner(
                 SessionStatus.failed(
                     "Head unit rejected the certificate",
                     "Authentication failed. The head unit does not trust the certificate in use.",
+                    sessionOwner?.generation,
                 )
                 state = State.DONE
                 authenticationFailed = true
@@ -569,7 +586,7 @@ class GearslipRunner(
                     "Unexpected status. Check MessageStatus.proto in aasdk for the meaning " +
                         "before drawing any conclusion.",
                 )
-                SessionStatus.failed("Unexpected response", "The head unit answered authentication with status $status.")
+                SessionStatus.failed("Unexpected response", "The head unit answered authentication with status $status.", sessionOwner?.generation)
                 state = State.DONE
                 authenticationFailed = true
             }
@@ -651,7 +668,7 @@ class GearslipRunner(
             log.i("no vehicle profile matched - default display settings (add one to vehicles.json)")
         }
         CarEnvironment.setVehicle(profile?.name ?: "Unknown vehicle", profile?.insets ?: Insets.NONE)
-        SessionStatus.connecting("Starting video")
+        SessionStatus.connecting("Starting video", sessionOwner?.generation)
 
         startVideoChannel(body)
     }
@@ -1127,7 +1144,7 @@ class GearslipRunner(
                         "PHASE A FAILED (channel open rejected)",
                         "The head unit refused to open the video channel (status=$status).",
                     )
-                    SessionStatus.failed("Video channel refused", "The head unit would not open the video channel (status $status).")
+                    SessionStatus.failed("Video channel refused", "The head unit would not open the video channel (status $status).", sessionOwner?.generation)
                     return
                 }
                 // Setup { required MediaCodecType type = 1 }
@@ -1323,7 +1340,8 @@ class GearslipRunner(
             sessionState?.stop()
             // The only renderer installed today is the app's own placeholder; external
             // plug-ins (Phase 5) must be constructed with trusted = false.
-            val state = SessionState(sessionGeneration.incrementAndGet(), trusted = trustedSurface)
+            val owner = sessionOwner ?: return@synchronized
+            val state = SessionState(owner.generation, trusted = trustedSurface)
             state.watchGeneration {
                 val stale = registrationStale()
                 // A swap must also stop the old frame source and detach the old renderer; freezing
@@ -1334,7 +1352,7 @@ class GearslipRunner(
             state.start()
             state.setVideoSpec(spec)
             sessionState = state
-            sessionCommands = AppCommands.forSession(surfaceGuard) {
+            sessionCommands = AppCommands.forSession(owner.generation, surfaceGuard) {
                 surfaceGuard.call("requestSyncFrame") { frameSource?.requestSyncFrame() }
             }
             val source = FrameSources.choose(
@@ -1345,7 +1363,7 @@ class GearslipRunner(
             frameSource = source
             runCatching {
                 surfaceGuard.call("frameSource.start") { source.start(output) }
-                SessionStatus.projecting()
+                SessionStatus.projecting(sessionOwner?.generation)
                 BluetoothAudioCheck.onProjecting()
                 LocationCheck.onProjecting()
             }.onFailure { e -> log.e("encoder start failed", e) }
@@ -1518,7 +1536,7 @@ class GearslipRunner(
             // The head unit repeats this while it waits for frames; only start once.
             if (!projected) return
             videoStarted = true
-            CarFocus.request = ::requestNativeFocus
+            sessionOwner?.let { CarFocus.setExitHandler(it.generation, ::requestNativeFocus) }
             log.i("PHASE A COMPLETE - video focus granted; starting video source")
             startVideoSource()
             surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(true) } }
@@ -1526,7 +1544,7 @@ class GearslipRunner(
         }
         if (projected == videoProjected) return
         videoProjected = projected
-        CarFocus.set(projected)
+        sessionOwner?.let { CarFocus.set(it.generation, projected) }
         surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(projected) } }
         if (projected) {
             log.i("the car handed its screen back - restarting the stream")
@@ -1715,18 +1733,21 @@ class GearslipRunner(
             State.DONE -> {}
         }
         when (state) {
-            State.DONE -> SessionStatus.disconnected()
+            State.DONE -> SessionStatus.disconnected(sessionOwner?.generation)
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
+                sessionOwner?.generation,
             )
             State.TLS_HANDSHAKE, State.WAIT_AUTH -> SessionStatus.failed(
                 "Connection dropped during setup",
                 "The head unit disconnected while securing the link. This usually means it rejected the certificate.",
+                sessionOwner?.generation,
             )
             State.WAIT_SDR -> SessionStatus.failed(
                 "Connection dropped after authentication",
                 "The certificate was accepted but the head unit disconnected before finishing setup.",
+                sessionOwner?.generation,
             )
         }
         when (state) {
@@ -1752,6 +1773,10 @@ class GearslipRunner(
             )
             State.DONE -> log.i("connection closed after the run completed")
         }
+        sessionOwner?.let { owner ->
+            CarFocus.detach(owner)
+            SessionStatus.detach(owner)
+        }
         SessionReport.print()
     }
 
@@ -1772,7 +1797,10 @@ class GearslipRunner(
                 if (!videoStarted && !toldStuck && System.currentTimeMillis() - startedAt > STUCK_MS) {
                     toldStuck = true
                     log.w("still not on the car's screen after ${STUCK_MS / 1000}s, in state $state")
-                    SessionStatus.stillConnecting(if (wireless) SessionStatus.Link.WIRELESS else SessionStatus.Link.CABLE)
+                    SessionStatus.stillConnecting(
+                        if (wireless) SessionStatus.Link.WIRELESS else SessionStatus.Link.CABLE,
+                        sessionOwner?.generation,
+                    )
                 }
 
                 // Stream health. Without this a drive cannot tell "streaming fine" from
