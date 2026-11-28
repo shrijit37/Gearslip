@@ -1544,7 +1544,7 @@ class GearslipRunner(
         }
         if (projected == videoProjected) return
         videoProjected = projected
-        CarFocus.set(requireNotNull(sessionOwner).generation, projected)
+        sessionOwner?.let { CarFocus.set(it.generation, projected) }
         surface?.let { current -> surfaceGuard.call("onFocus") { current.onFocus(projected) } }
         if (projected) {
             log.i("the car handed its screen back - restarting the stream")
