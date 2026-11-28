@@ -1088,7 +1088,13 @@ class GearslipRunner(
      *   KeyBindingRequest { repeated int32 keycodes = 1 [packed = true]; }
      */
     private fun sendKeyBinding() {
-        val keycodes = inputKeycodes.ifEmpty { CarKeys.WANTED }
+        // A renderer cannot receive a key the car was never asked to send. keyMap() is guarded and
+        // the registration is re-checked just like at dispatch time.
+        val declared = surface?.let { current ->
+            if (registrationStale()) return@let null
+            surfaceGuard.callValue("keyMap", null) { current.keyMap() }
+        }
+        val keycodes = KeyBindingRequest.keycodes(inputKeycodes.ifEmpty { CarKeys.WANTED }, declared)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
         send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
