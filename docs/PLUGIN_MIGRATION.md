@@ -257,10 +257,16 @@ silently dropped; each names the work that is actually blocking it.
 - **Module split (Phase 4).** `:core-api` and `:protocol-core` are extracted as pure JVM modules.
   The remaining candidates (`:car-app-host`, `:surface-placeholder`, `:surface-compose`, `:app`)
   must keep one application id, signing key and monotonic version code in the app module and update
-  every CI task path in the same change. That coordinated build/CI window is still unscheduled.
-- **External plug-ins and WebView renderer (Phase 5).** The binder spec, permission/signing
-  allowlist and WebView reference renderer need a security decision about which external callers may
-  receive the redacted snapshot and submit commands. That decision is the blocker for implementation.
+  every CI task path in the same change. That coordinated build/CI window is still unscheduled;
+  individual extractions that do not move the app identity or CI paths continue as separate PRs.
+- **External plug-ins and WebView renderer (Phase 5).** The binder wire format in
+  [BUILDING_APPS.md](BUILDING_APPS.md#gearslip-apps) is specified, but implementation is blocked on
+  one security decision: which external callers may receive the redacted snapshot and submit
+  commands, and what signing digest/package allowlist proves that identity. No external caller is
+  trusted today; the registry only promotes compile-time surfaces that the app explicitly installs
+  as trusted. Until the allowlist is decided, an external binder provider must stay untrusted and
+  cannot be given command access. The WebView reference renderer is blocked on the same decision
+  because it is the first consumer of that external surface contract.
 - **Remaining test seams (finding 10).** The entry attach decision and factory-selected frame-source
   routing are now covered by pure seams. The under-lock second guard and the full successful start
   path still lack tests: driving them needs Android's main looper, so that last case needs an
