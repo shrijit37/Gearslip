@@ -1093,7 +1093,9 @@ class GearslipRunner(
         // the registration is re-checked just like at dispatch time.
         val declared = surface?.let { current ->
             if (registrationStale()) return@let null
-            surfaceGuard.callValue("keyMap", null) { current.keyMap() }
+            surfaceGuard.callValue("keyMap", null) {
+                if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
+            }
         }
         val keycodes = KeyBindingRequest.keycodes(inputKeycodes.ifEmpty { CarKeys.WANTED }, declared)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
