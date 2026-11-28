@@ -33,7 +33,12 @@ object CarFocus {
         this.owner = owner
         this.generation = owner.generation
         collector?.cancel()
-        collector = scope.launch { owner.projected.collect { projectedFlow.value = it } }
+        collector = scope.launch {
+            owner.projected.collect { value ->
+                // A collector cancelled by a swap must not publish the old owner's focus.
+                if (this@CarFocus.owner === owner) projectedFlow.value = value
+            }
+        }
     }
 
     @Synchronized fun detach(owner: SessionOwner) {

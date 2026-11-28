@@ -23,11 +23,17 @@ object AppCommands {
     /** Sink for the phone UI, which has no session-owned sync-frame handler. */
     internal val uiSink: CommandSink = buildSink(logGuard) {}
 
-    internal fun forSession(guard: SurfaceGuard, syncFrame: () -> Unit): CommandSink = buildSink(guard, syncFrame)
+    /** Per-session sink: ExitToCar is pinned to this session's generation. */
+    internal fun forSession(generation: Long, guard: SurfaceGuard, syncFrame: () -> Unit): CommandSink =
+        buildSink(guard, syncFrame, generation)
 
-    private fun buildSink(guard: SurfaceGuard, syncFrame: () -> Unit) = SurfaceCommands(
+    private fun buildSink(
+        guard: SurfaceGuard,
+        syncFrame: () -> Unit,
+        exitGeneration: Long = CarFocus.currentGeneration,
+    ) = SurfaceCommands(
         setAudioTransport = { CarSettings.setPipeAudio(it) },
-        exitToCar = { CarFocus.exitToCar(CarFocus.currentGeneration) },
+        exitToCar = { CarFocus.exitToCar(exitGeneration) },
         requestFocus = { _ ->
             // Deliberately ignored, with a log: focus follows the car's video-focus messages.
             // Letting a renderer write CarFocus.projected contradicts the head unit's own state.

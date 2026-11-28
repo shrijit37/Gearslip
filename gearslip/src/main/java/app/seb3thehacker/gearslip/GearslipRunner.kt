@@ -1352,7 +1352,7 @@ class GearslipRunner(
             state.start()
             state.setVideoSpec(spec)
             sessionState = state
-            sessionCommands = AppCommands.forSession(surfaceGuard) {
+            sessionCommands = AppCommands.forSession(owner.generation, surfaceGuard) {
                 surfaceGuard.call("requestSyncFrame") { frameSource?.requestSyncFrame() }
             }
             val source = FrameSources.choose(
