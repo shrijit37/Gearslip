@@ -8,6 +8,7 @@ import android.os.Looper
 import app.seb3thehacker.gearslip.GearslipLog
 import app.seb3thehacker.gearslip.call.CallUiState
 import app.seb3thehacker.gearslip.call.CarCalls
+import app.seb3thehacker.gearslip.surface.SessionOwner
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 
@@ -28,6 +29,16 @@ object CarKeys {
 
     private var appContext: Context? = null
     private val main = Handler(Looper.getMainLooper())
+
+    @Volatile private var session: SessionOwner? = null
+
+    /** Pins keys that carry a generation to one session. Phone-side keys carry none. */
+    @Synchronized fun attach(owner: SessionOwner) { session = owner }
+
+    /** Closes [owner]'s claim on key handling; a stale sink cannot act on a newer session. */
+    @Synchronized fun detach(owner: SessionOwner) {
+        if (session === owner) session = null
+    }
 
     fun init(context: Context) { appContext = context.applicationContext }
 
@@ -57,7 +68,18 @@ object CarKeys {
      * so a held D-pad key repeats the way it would anywhere else. Returns false for a key nothing
      * here knows, for the caller to log.
      */
-    fun onKey(keyCode: Int, down: Boolean, longPress: Boolean): Boolean {
+    fun onKey(
+        keyCode: Int,
+        down: Boolean,
+        longPress: Boolean,
+        expectedGeneration: Long? = null,
+    ): Boolean {
+        // A session sink must not deliver keys after its owner was replaced. Phone-side callers
+        // (the call notification and the phone UI) present no generation and stay allowed.
+        if (expectedGeneration != null) {
+            val owner = session ?: return false
+            if (!owner.owns(expectedGeneration)) return false
+        }
         // Focus keys belong to the attached UI, if any; the core consumes them either way.
         if (keyCode in FOCUS_KEYS) return true
         if (!down) return keyCode in WANTED
