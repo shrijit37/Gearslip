@@ -240,11 +240,15 @@ class GearslipRunner(
             if (!surfaceDetached) {
                 // Only mark detached when every plug-in actually released: a failed detach stays
                 // retryable instead of silently leaking the renderer's resources.
-                val detached = surfaces.all { registration ->
-                    surfaceGuard.callValue("detach", false) {
-                        registration.surface.detach()
-                        true
-                    }
+                var detached = true
+                for (registration in surfaces) {
+                    // One renderer's failure must not leak the others' resources: try every
+                    // registration, but keep the aggregate failure so cleanup stays retryable.
+                    if (!surfaceGuard.callValue("detach", false) {
+                            registration.surface.detach()
+                            true
+                        }
+                    ) detached = false
                 }
                 if (detached) surfaceDetached = true
             }
@@ -1184,8 +1188,11 @@ class GearslipRunner(
                 if (registrationStale()) null else map
             }
             val mergedBindings = LinkedHashMap<Int, app.seb3thehacker.gearslip.surface.api.KeyAction>()
-            maps.forEach { map ->
-                map?.bindings?.forEach { (key, action) -> mergedBindings.putIfAbsent(key, action) }
+            surfaces.forEachIndexed { index, registration ->
+                // An untrusted renderer may choose which keys it receives, but its map must not
+                // change the core's own key policy.
+                if (!registration.trusted) return@forEachIndexed
+                maps[index]?.bindings?.forEach { (key, action) -> mergedBindings.putIfAbsent(key, action) }
             }
             val keyMap = if (mergedBindings.isEmpty()) null else
                 app.seb3thehacker.gearslip.surface.api.KeyMap(mergedBindings)
@@ -1193,15 +1200,16 @@ class GearslipRunner(
             // Each renderer decides for itself whether a CORE binding keeps the key away from it;
             // the merged map drives the core decision. Only a trusted renderer's handled edge can
             // suppress the core's media/call/screen policy.
-            val handled = surfaces.indices.any { index ->
-                val registration = surfaces[index]
+            var handled = false
+            surfaces.forEachIndexed { index, registration ->
                 val delivery = KeyRouting.decide(keycode, registration.trusted, maps[index], handledBySurface = false)
-                if (!delivery.deliverToSurface || registrationStale()) return@any false
+                if (!delivery.deliverToSurface || registrationStale()) return@forEachIndexed
                 val didHandle = surfaceGuard.callValue("onKey", false) {
                     SurfaceCapability.KEYS in registration.surface.capabilities &&
                         registration.surface.onKey(keycode, down, longPress)
                 }
-                registration.trusted && didHandle
+                // Deliver to every eligible renderer; do not stop when one consumes the key.
+                if (registration.trusted && didHandle) handled = true
             }
             // onKey() is plug-in code too: a reentrant swap during the call must not let the old
             // renderer's handled result suppress the newer session's core key policy.

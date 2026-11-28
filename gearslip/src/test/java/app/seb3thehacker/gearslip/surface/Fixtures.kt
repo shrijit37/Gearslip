@@ -52,7 +52,11 @@ class FakeSurface(
         return provided
     }
 
-    override fun detach() { detaches++ }
+    var failDetach = false
+    override fun detach() {
+        if (failDetach) throw IllegalStateException("detach failed")
+        detaches++
+    }
     override fun onFocus(projected: Boolean) { focus = projected }
     override fun onTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {
         touches += Triple(action, actionIndex, points)

@@ -76,6 +76,36 @@ class SurfaceMultiRoutingTest {
         assertEquals(1, second.detaches)
     }
 
+    @Test fun `one failing detach does not skip later surfaces`() {
+        val first = FakeSurface(emptySet()).apply { failDetach = true }
+        val second = FakeSurface(emptySet())
+        val generation = HeadunitSurfaces.generation()
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = first,
+            selectionGeneration = generation,
+            selectionTrusted = true,
+            otherSurfaces = listOf(SurfaceRegistration("second", second, true, generation)),
+        )
+        runner.stop()
+        assertEquals(0, first.detaches) // the failure was contained by SurfaceGuard
+        assertEquals(1, second.detaches)
+    }
+
+    @Test fun `a primary consume does not starve the second surface of keys`() {
+        val (first, second) = pair()
+        first.consumeKeys = true
+        val runner = runner(first, second)
+        val key = Protobuf.bytesField(1, Protobuf.varintField(1, 21) + Protobuf.varintField(2, 1))
+        try {
+            invoke(runner, "onKeyEvent", key)
+            assertEquals(1, first.keys.size)
+            assertEquals(1, second.keys.size)
+        } finally {
+            runner.stop()
+        }
+    }
+
     @Test fun `a stale additional surface is not routed`() {
         val (first, second) = pair()
         val generation = HeadunitSurfaces.generation()
