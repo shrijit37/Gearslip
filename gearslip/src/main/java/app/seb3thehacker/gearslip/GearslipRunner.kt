@@ -177,7 +177,8 @@ class GearslipRunner(
     /** Primary first, then additional surfaces pinned to this session's generation. */
     private val surfaces: List<SurfaceRegistration> = buildList {
         if (surface != null) add(SurfaceRegistration(surface.id, surface, trustedSurface, pinnedGeneration))
-        addAll(otherSurfaces.filter { it.generation == pinnedGeneration && it.surface !== surface })
+        val extras = selection?.others ?: otherSurfaces
+        addAll(extras.filter { it.generation == pinnedGeneration && it.surface !== surface })
     }
 
     /** Per-surface detach state: a failed detach stays retryable without re-detaching its peers. */
@@ -206,10 +207,16 @@ class GearslipRunner(
     }
 
     /** Attaches additional surfaces once per session; the primary's source stays the encoder. */
-    private fun attachAdditionalSurfaces(context: SurfaceContext, spec: VideoSpec) {
+    private fun attachAdditionalSurfaces(spec: VideoSpec) {
         for (registration in surfaces.drop(1)) {
+            if (registrationStale()) return
+            // Each renderer gets a context built with its own trust, not the primary's bit.
             val provided = surfaceGuard.callValue("attach", null) {
-                registration.surface.attach(context, spec)
+                registration.surface.attach(surfaceContext(registration.trusted), spec)
+            }
+            if (registrationStale()) {
+                provided?.let { source -> surfaceGuard.call("discardedFrameSource.stop") { source.stop() } }
+                return
             }
             // Only one frame source feeds the car: discard anything an extra tries to supply.
             if (provided != null) surfaceGuard.call("discardedFrameSource.stop") { provided.stop() }
@@ -289,7 +296,9 @@ class GearslipRunner(
                     }
                 ) detachedSurfaces[index] = true
             }
-            surfaceDetached = detachedSurfaces.all { it }
+            // Only the primary's release controls the session-wide attach/key-binding gate: a
+            // contained extra failure must not disable the transport path.
+            surfaceDetached = surfaces.isEmpty() || detachedSurfaces[0]
         }
     }
 
@@ -1478,7 +1487,7 @@ class GearslipRunner(
                 surfaceGuard,
             )
             frameSource = source
-            attachAdditionalSurfaces(surfaceContext(), spec)
+            attachAdditionalSurfaces(spec)
             runCatching {
                 surfaceGuard.call("frameSource.start") { source.start(output) }
                 SessionStatus.projecting(sessionOwner?.generation)
@@ -1555,15 +1564,15 @@ class GearslipRunner(
     }
 
     /** A stable, read-only view of session state for whichever head-unit surface is attached. */
-    private fun surfaceContext() = object : SurfaceContext {
+    private fun surfaceContext(trusted: Boolean = trustedSurface) = object : SurfaceContext {
         // An untrusted renderer must not read the raw flows either: the snapshot redaction
         // would be pointless if carData, session text or vehicle identity were still exposed.
-        override val session = if (trustedSurface) SessionStatus.state else RedactedFlows.session(SessionStatus.state)
-        override val frame = if (trustedSurface) CarEnvironment.frame else RedactedFlows.frame(CarEnvironment.frame)
-        override val insets = if (trustedSurface) CarEnvironment.insets else RedactedFlows.insets(CarEnvironment.insets)
-        override val night = if (trustedSurface) CarEnvironment.darkOutside else RedactedFlows.night(CarEnvironment.darkOutside)
-        override val carData = if (trustedSurface) CarData.state else RedactedFlows.carData(CarData.state)
-        override val vehicle = if (trustedSurface) CarEnvironment.vehicle else RedactedFlows.vehicle(CarEnvironment.vehicle)
+        override val session = if (trusted) SessionStatus.state else RedactedFlows.session(SessionStatus.state)
+        override val frame = if (trusted) CarEnvironment.frame else RedactedFlows.frame(CarEnvironment.frame)
+        override val insets = if (trusted) CarEnvironment.insets else RedactedFlows.insets(CarEnvironment.insets)
+        override val night = if (trusted) CarEnvironment.darkOutside else RedactedFlows.night(CarEnvironment.darkOutside)
+        override val carData = if (trusted) CarData.state else RedactedFlows.carData(CarData.state)
+        override val vehicle = if (trusted) CarEnvironment.vehicle else RedactedFlows.vehicle(CarEnvironment.vehicle)
         // Resolve on access: a re-attach must never leave a renderer holding a cancelled flow.
         override val snapshot get() = sessionState?.snapshot ?: super.snapshot
         // An untrusted renderer gets the no-op sink; it cannot change audio routing or focus.
@@ -1573,7 +1582,7 @@ class GearslipRunner(
             // authority check and the command.
             synchronized(surfaceLock) {
                 val sink = sessionCommands
-                if (trustedSurface && !registrationStale() && !stopped && !surfaceDetached &&
+                if (trusted && !registrationStale() && !stopped && !surfaceDetached &&
                     sessionState != null && HeadunitSurfaces.generation() == pinnedGeneration
                 ) {
                     sink.submit(command)

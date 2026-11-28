@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -168,8 +169,8 @@ class SurfaceMultiRoutingTest {
         )
         try {
             GearslipRunner::class.java.getDeclaredMethod(
-                "attachAdditionalSurfaces", SurfaceContext::class.java, VideoSpec::class.java,
-            ).apply { isAccessible = true }.invoke(runner, FakeContext(), VideoSpec(800, 480, 30, 160, false))
+                "attachAdditionalSurfaces", VideoSpec::class.java,
+            ).apply { isAccessible = true }.invoke(runner, VideoSpec(800, 480, 30, 160, false))
             assertEquals(1, second.attaches)
             assertEquals(0, extraSource.starts)
             assertEquals(1, extraSource.stops) // discarded source was stopped, not left running
@@ -177,6 +178,14 @@ class SurfaceMultiRoutingTest {
         } finally {
             runner.stop()
         }
+    }
+
+    @Test fun `duplicate registrations are refused`() {
+        val surface = FakeSurface(emptySet())
+        assertTrue(HeadunitSurfaces.installSurface("one", surface, SurfaceTrust.TRUSTED))
+        assertFalse(HeadunitSurfaces.installSurface("two", surface, SurfaceTrust.TRUSTED))
+        assertFalse(HeadunitSurfaces.installSurface("one", FakeSurface(emptySet()), SurfaceTrust.TRUSTED))
+        assertEquals(1, HeadunitSurfaces.select(InMemoryContext()).others.size)
     }
 
     @Test fun `a stale additional surface is not routed`() {

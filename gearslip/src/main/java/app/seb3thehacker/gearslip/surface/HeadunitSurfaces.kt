@@ -82,6 +82,12 @@ object HeadunitSurfaces {
             GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
             return@synchronized false
         }
+        // Two keys for one instance would deliver every callback twice; replacing a key would
+        // silently drop the old renderer's resources. Callers must clear one key before reusing it.
+        if (extras.containsKey(key) || extras.values.any { it.first === surface } || installed === surface) {
+            GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
+            return@synchronized false
+        }
         extras[key] = surface to trust
         generationCounter.incrementAndGet()
         true
