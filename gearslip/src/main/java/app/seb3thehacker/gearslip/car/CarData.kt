@@ -43,16 +43,43 @@ object CarData {
     class Model(val name: String, val year: Int?)
 
     private val flow = MutableStateFlow(Snapshot())
+    /** One stable flow for all collectors; only writes are gated by the attached session. */
     val state: StateFlow<Snapshot> = flow
 
     @Volatile var model: Model? = null
         private set
 
-    fun onModel(name: String, year: String) {
-        model = name.takeIf { it.isNotBlank() }?.let { Model(it, year.toIntOrNull()?.takeIf { y -> y > 0 }) }
+    @Volatile private var session: VehicleSessionState? = null
+
+    /** Pins the session whose generation may publish readings. */
+    @Synchronized fun attach(session: VehicleSessionState) {
+        this.session = session
     }
 
-    fun onEvent(body: ByteArray) {
+    /** Closes [session] and clears its readings; a stale session cannot clear a newer one. */
+    @Synchronized fun detach(session: VehicleSessionState) {
+        if (this.session !== session) return
+        session.close()
+        this.session = null
+        flow.value = Snapshot()
+        model = null
+    }
+
+    /**
+     * With no session attached, preview and tests may still write, as before. Once a session is
+     * attached, every mutation must present its generation.
+     */
+    private fun authorized(expectedGeneration: Long?): Boolean =
+        session?.authorize(expectedGeneration) ?: true
+
+    @Synchronized fun onModel(name: String, year: String, expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
+        model = name.takeIf { it.isNotBlank() }?.let { Model(it, year.toIntOrNull()?.takeIf { y -> y > 0 }) }
+        return true
+    }
+
+    @Synchronized fun onEvent(body: ByteArray, expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         val now = System.currentTimeMillis()
         val batch = Wire.fields(body)
         var s = flow.value
@@ -93,13 +120,16 @@ object CarData {
             )
             touched += FUEL
         }
-        if (touched.isEmpty()) return
+        if (touched.isEmpty()) return true
         flow.value = s.copy(updatedAt = s.updatedAt + touched.associateWith { now })
+        return true
     }
 
-    fun clear() {
+    @Synchronized fun clear(expectedGeneration: Long? = null): Boolean {
+        if (!authorized(expectedGeneration)) return false
         flow.value = Snapshot()
         model = null
+        return true
     }
 
     const val LOCATION = 1

@@ -254,11 +254,13 @@ class GearslipRunner(
         sessionOwner?.let { previous ->
             CarFocus.detach(previous)
             SessionStatus.detach(previous)
+            app.seb3thehacker.gearslip.car.CarData.detach(previous.vehicleData)
         }
         val owner = SessionOwner(SessionGenerations.next())
         sessionOwner = owner
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
+        app.seb3thehacker.gearslip.car.CarData.attach(owner.vehicleData)
         SessionStatus.connecting("Connected to the head unit", sessionOwner?.generation)
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
@@ -339,7 +341,7 @@ class GearslipRunner(
         audioLink?.close()
         audioLink = null
         CarSensors.clear()
-        app.seb3thehacker.gearslip.car.CarData.clear()
+        app.seb3thehacker.gearslip.car.CarData.clear(sessionOwner?.generation)
         CarMic.current = null
         CarBluetooth.onCarDisconnected()
         CarSettings.carDisconnected()
@@ -356,6 +358,7 @@ class GearslipRunner(
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
+            app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
         }
     }
 
@@ -658,7 +661,7 @@ class GearslipRunner(
         log.i("head unit: $info")
         SessionReport.headUnit(info.toString())
         SessionReport.headUnitInfo = info
-        app.seb3thehacker.gearslip.car.CarData.onModel(info.carModel, info.carYear)
+        app.seb3thehacker.gearslip.car.CarData.onModel(info.carModel, info.carYear, sessionOwner?.generation)
         vehicleProfile = runCatching { vehicleProfileFor(info) }.getOrNull()
         val profile = vehicleProfile
         SessionReport.profile(profile?.name)
@@ -969,7 +972,7 @@ class GearslipRunner(
 
             MSG_SENSOR_EVENT_INDICATION -> {
                 CarSensors.onEvent(body)
-                app.seb3thehacker.gearslip.car.CarData.onEvent(body)
+                app.seb3thehacker.gearslip.car.CarData.onEvent(body, sessionOwner?.generation)
                 logSensorEvent(body)
                 onNightSensor(body)
             }
@@ -1776,6 +1779,7 @@ class GearslipRunner(
         sessionOwner?.let { owner ->
             CarFocus.detach(owner)
             SessionStatus.detach(owner)
+            app.seb3thehacker.gearslip.car.CarData.detach(owner.vehicleData)
         }
         SessionReport.print()
     }

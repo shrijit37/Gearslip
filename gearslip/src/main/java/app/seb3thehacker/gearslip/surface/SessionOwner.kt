@@ -1,5 +1,6 @@
 package app.seb3thehacker.gearslip.surface
 
+import app.seb3thehacker.gearslip.car.VehicleSessionState
 import app.seb3thehacker.gearslip.surface.api.SessionPhase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,6 +22,9 @@ object SessionGenerations {
 }
 
 class SessionOwner(val generation: Long) {
+
+    /** Vehicle readings belong to this session; stale callbacks cannot rewrite them. */
+    val vehicleData = VehicleSessionState(generation)
 
     private val _phase = MutableStateFlow(SessionPhase.IDLE)
     val phase: StateFlow<SessionPhase> = _phase.asStateFlow()

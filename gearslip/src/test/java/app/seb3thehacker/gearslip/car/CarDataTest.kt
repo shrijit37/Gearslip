@@ -6,7 +6,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CarDataTest {
-    @After fun reset() = CarData.clear()
+    @After fun reset() { CarData.clear() }
 
     private fun batch(field: Int, body: ByteArray) = Protobuf.bytesField(field, body)
 
