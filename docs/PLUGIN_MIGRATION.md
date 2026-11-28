@@ -143,7 +143,7 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 | `SessionStatus` | phase (owned by `SessionOwner`), headlines, stuck-on link | Immutable session snapshot; user-facing text belongs to the renderer |
 | `CarEnvironment` | frame, insets, night, vehicle | `EnvironmentSessionState` on `SessionOwner`; stable flows, generation-gated writes |
 | `CarData` | decoded vehicle readings | `VehicleSessionState` on `SessionOwner`; stable snapshot flow, generation-gated writes |
-| `CarSensors` | raw vehicle readings | Snapshot |
+| `CarSensors` | raw vehicle readings | `SensorSessionState` on `SessionOwner`; stable flow, generation-gated writes |
 | `CarServices`, `CarAppConnection`, `CarModels` | nav/browse/media connections, templates, trip state, surface lease, icon bitmaps | Session-scoped host service; pure template models; rasterization in renderer |
 | `CarKeys`, `CarFocus` | key policy, screen keys, focus request (focus owned by `SessionOwner`) | Command/intent layer; plain key codes instead of `KeyEvent` constants |
 | `CarAlerts`, `CarToasts`, `CarNotifications`, `PhoneNavigation`, `MusicPlayer` | queues and overlays waiting for a renderer | Snapshot state; keep timers in core |
@@ -243,8 +243,8 @@ silently dropped; each names the work that is actually blocking it.
 
 - **Session-owned state (Phase 1 / finding 5).** The renderer now gets a session-scoped, redacted
   snapshot, and `SessionStatus`, `CarFocus` and `CarData` now reject stale writes through a
-  session owner and a generation, as do `CarEnvironment` values. `CarServices`, `CarKeys`,
-  `CarSensors` and the alert/notification owners are still process-wide. Moving them needs the same
+  session owner and a generation, as do `CarEnvironment` values and `CarSensors`. `CarServices`,
+  `CarKeys` and the alert/notification owners are still process-wide. Moving them needs the same
   session-scoped mutation, so parallel sessions and clean tests remain blocked until those refactors
   land.
 - **Multi-surface routing (Phase 2).** `SurfaceContract` refuses mismatched versions, additional
