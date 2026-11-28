@@ -83,9 +83,9 @@ class SessionOwnerTest {
         val owner = SessionOwner(9)
         SessionStatus.attach(owner)
         try {
-            SessionStatus.connecting("handshake")
+            SessionStatus.connecting("handshake", 9)
             assertEquals(SessionPhase.CONNECTING, owner.phase.value)
-            SessionStatus.projecting()
+            SessionStatus.projecting(9)
             assertEquals(SessionPhase.PROJECTING, owner.phase.value)
         } finally {
             SessionStatus.detach(owner)
