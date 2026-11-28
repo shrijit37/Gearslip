@@ -56,8 +56,10 @@
 
 5. **Most session state is still process-global, not session-scoped.** `SessionOwner` now owns
    connection phase and focus for one session with a generation; `SessionStatus` and `CarFocus`
-   delegate to it and late writes are rejected. `CarEnvironment`, `CarServices`, `CarKeys`,
-   `CarData`, the alert/toast objects, `CarNotifications`, `PhoneNavigation`, `MusicPlayer`,
+   delegate to it and late writes are rejected. `CarData` now publishes through a
+   `VehicleSessionState` owned by `SessionOwner`, so stale sensor callbacks are refused too.
+   `CarEnvironment`, `CarServices`, `CarKeys`, `CarSensors`, the alert/toast objects,
+   `CarNotifications`, `PhoneNavigation`, `MusicPlayer`,
    `LocationKeepAlive` and the wireless callback holders are still shared across sessions. Their
    mutators remain public, and `CarSettings.setPipeAudio()` still reaches the audio transport.
    Parallel sessions and clean tests remain blocked until those owners move behind a session
@@ -134,7 +136,8 @@ app. Only their callbacks and generation need tightening, not a session-scoped r
 | --- | --- | --- |
 | `SessionStatus` | phase (owned by `SessionOwner`), headlines, stuck-on link | Immutable session snapshot; user-facing text belongs to the renderer |
 | `CarEnvironment` | frame, insets, night, vehicle | Snapshot; unread fields already pruned |
-| `CarData`, `CarSensors` | decoded vehicle readings | Snapshot |
+| `CarData` | decoded vehicle readings | `VehicleSessionState` on `SessionOwner`; stable snapshot flow, generation-gated writes |
+| `CarSensors` | raw vehicle readings | Snapshot |
 | `CarServices`, `CarAppConnection`, `CarModels` | nav/browse/media connections, templates, trip state, surface lease, icon bitmaps | Session-scoped host service; pure template models; rasterization in renderer |
 | `CarKeys`, `CarFocus` | key policy, screen keys, focus request (focus owned by `SessionOwner`) | Command/intent layer; plain key codes instead of `KeyEvent` constants |
 | `CarAlerts`, `CarToasts`, `CarNotifications`, `PhoneNavigation`, `MusicPlayer` | queues and overlays waiting for a renderer | Snapshot state; keep timers in core |
@@ -233,9 +236,10 @@ These items are still open after the incremental phases above. They are recorded
 silently dropped; each names the work that is actually blocking it.
 
 - **Session-owned state (Phase 1 / finding 5).** The renderer now gets a session-scoped, redacted
-  snapshot, but `SessionStatus`, `CarServices`, `CarKeys`, `CarData` and the alert/notification
-  owners are still process-wide. Moving them needs a session owner that owns mutation and a
-  generation, so parallel sessions and clean tests remain blocked until that refactor lands.
+  snapshot, and `SessionStatus`, `CarFocus` and `CarData` now reject stale writes through a
+  session owner and a generation. `CarServices`, `CarKeys`, `CarSensors` and the alert/notification
+  owners are still process-wide. Moving them needs the same session-scoped mutation, so parallel
+  sessions and clean tests remain blocked until those refactors land.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
   the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
   is pending, and renderers cannot supply their own key maps (finding 8).
