@@ -68,8 +68,12 @@ object CarEnvironment {
         this.session = session
         insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
         vehicleFlow.value = ""
-        sensorNight = null
-        darkOutsideFlow.value = false
+        frameFlow.value = Frame(800, 480, 160)
+        carDensityDpi = 160
+        // The car's night signal is a property of the car, not of a session: keep it and publish
+        // it again, since the runner suppresses a repeated sensor reading. refresh() is
+        // synchronized, so a handler tick cannot interleave with this reset.
+        refresh()
     }
 
     /** Closes [session] and resets its values; a stale detach cannot reset a newer session. */
@@ -79,8 +83,9 @@ object CarEnvironment {
         this.session = null
         insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
         vehicleFlow.value = ""
-        sensorNight = null
-        darkOutsideFlow.value = false
+        frameFlow.value = Frame(800, 480, 160)
+        carDensityDpi = 160
+        refresh()
     }
 
     /**
@@ -149,7 +154,8 @@ object CarEnvironment {
         handler.removeCallbacks(tick)
     }
 
-    fun refresh() {
+    /** Publishes night state under the same monitor the session transitions use. */
+    @Synchronized fun refresh() {
         darkOutsideFlow.value = when (CarSettings.nightMode.value) {
             NightMode.DAY -> false
             NightMode.NIGHT -> true

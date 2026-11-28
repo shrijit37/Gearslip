@@ -43,6 +43,24 @@ class CarEnvironmentSessionTest {
         assertEquals(1, session.rejected)
     }
 
+    @Test fun `the car's night signal survives a session swap`() {
+        assertTrue(CarEnvironment.setSensorNight(true))
+        CarEnvironment.attach(session)
+        assertTrue(CarEnvironment.darkOutside.value)
+        CarEnvironment.detach(session)
+        assertTrue(CarEnvironment.darkOutside.value)
+        CarEnvironment.setSensorNight(null)
+    }
+
+    @Test fun `geometry written with no session does not leak into the next one`() {
+        assertTrue(CarEnvironment.setDisplay(1234, 567, 240))
+        CarEnvironment.attach(session)
+        assertEquals(800, CarEnvironment.frame.value.width)
+        assertEquals(480, CarEnvironment.frame.value.height)
+        assertEquals(160, CarEnvironment.frame.value.densityDpi)
+        CarEnvironment.detach(session)
+    }
+
     @Test fun `detach clears only the session being removed`() {
         CarEnvironment.attach(session)
         assertTrue(CarEnvironment.setVehicle("Clio", Insets.NONE, 21))

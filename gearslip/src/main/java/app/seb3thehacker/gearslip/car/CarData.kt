@@ -68,10 +68,6 @@ object CarData {
     }
 
     /**
-     * With no session attached, preview and tests may still write, as before. Once a session is
-     * attached, every mutation must present its generation.
-     */
-    /**
      * With no session attached, only preview/test writes (no generation) are allowed; a caller
      * presenting a generation must be refused instead of silently bypassing the gate.
      */
