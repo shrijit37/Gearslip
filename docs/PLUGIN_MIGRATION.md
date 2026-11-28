@@ -72,7 +72,8 @@
    the core lends to hosted apps, but no encoder-backed pixel frame source ships yet.
 
 8. **UI policy still lives in the core.** `car/CarKeys.kt:59-100` consumes media and call keys itself
-   and publishes `screenKeys` to a flow with no subscriber; `CarFocus.exitToCar()` is also orphaned.
+   and publishes `screenKeys` to a flow with no subscriber. `CarFocus.exitToCar()` now goes through
+   the session-owned command layer.
    Keycodes are now plain `surface/api/KeyCodes.kt` integers in the core and the plug-in contract;
    `CarMedia` still builds a `KeyEvent` only for the Android media-session Intent it must send.
    `HeadunitSurface.onKey` can now consume a key before core acts on it; per-renderer custom key
