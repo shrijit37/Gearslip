@@ -1098,7 +1098,10 @@ class GearslipRunner(
         val declared = surface?.let { current ->
             if (registrationStale()) return@let null
             val map = surfaceGuard.callValue("keyMap", null) {
-                if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
+                // Copy inside the guard: a plug-in can return a Map whose accessor throws.
+                if (SurfaceCapability.KEYS in current.capabilities) {
+                    current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
+                } else null
             }
             // keyMap() is plug-in code: a reentrant swap during the call invalidates its answer.
             if (registrationStale()) null else map
@@ -1132,7 +1135,9 @@ class GearslipRunner(
             val keyMap = surface?.let { current ->
                 if (registrationStale()) return@let null
                 val map = surfaceGuard.callValue("keyMap", null) {
-                    if (SurfaceCapability.KEYS in current.capabilities) current.keyMap() else null
+                    if (SurfaceCapability.KEYS in current.capabilities) {
+                        current.keyMap()?.let { KeyMap(HashMap(it.bindings)) }
+                    } else null
                 }
                 if (registrationStale()) null else map
             }
