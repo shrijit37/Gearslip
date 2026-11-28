@@ -1089,6 +1089,8 @@ class GearslipRunner(
      *   KeyBindingRequest { repeated int32 keycodes = 1 [packed = true]; }
      */
     private fun sendKeyBinding() {
+        // An output-only head unit has no input channel to bind keys on.
+        if (inputChannelId < 0) return
         // A renderer cannot receive a key the car was never asked to send. keyMap() is guarded and
         // the registration is re-checked just like at dispatch time.
         val advertised = inputKeycodes
@@ -1148,7 +1150,10 @@ class GearslipRunner(
             } else {
                 false
             }
-            val routing = KeyRouting.decide(keycode, trustedSurface, keyMap, handled)
+            // onKey() is plug-in code too: a reentrant swap during the call must not let the old
+            // renderer's handled result suppress the newer session's core key policy.
+            val freshHandled = if (registrationStale()) false else handled
+            val routing = KeyRouting.decide(keycode, trustedSurface, keyMap, freshHandled)
             if (routing.allowCore && !CarKeys.onKey(keycode, down, longPress) && down) {
                 log.i("unhandled keycode=$keycode")
             }
