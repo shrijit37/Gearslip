@@ -52,9 +52,13 @@ class SessionOwner(val generation: Long) {
     }
 
     /** Asks the car to show its own interface; refused once this session is closed. */
-    @Synchronized fun requestExit(expectedGeneration: Long): Boolean {
-        if (!authorized(expectedGeneration)) return false
-        val handler = exitHandler ?: return false
+    fun requestExit(expectedGeneration: Long): Boolean {
+        // Authorize and copy the handler under the monitor, but invoke it outside: the core's exit
+        // handler may re-enter this owner (for example by publishing focus).
+        val handler = synchronized(this) {
+            if (!authorized(expectedGeneration)) return false
+            exitHandler ?: return false
+        }
         handler()
         return true
     }
