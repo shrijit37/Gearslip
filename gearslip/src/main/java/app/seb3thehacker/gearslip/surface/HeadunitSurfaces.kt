@@ -79,7 +79,15 @@ object HeadunitSurfaces {
         // factory that installs itself from inside invoke() would otherwise pick its own trust.
         val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
-        val surface = if (context != null) factory?.invoke(context.applicationContext) ?: installed else installed
+        val produced = if (context != null) factory?.invoke(context.applicationContext) else null
+        val surface = when {
+            produced != null && !SurfaceContract.accepts(produced.version) -> {
+                GearslipLog.w("surface: factory produced ${produced.id} v${produced.version}; running headless")
+                null
+            }
+            produced != null -> produced
+            else -> installed
+        }
         val changed = generationCounter.get() != capturedGeneration ||
             (trust == SurfaceTrust.TRUSTED) != capturedTrusted
         // A reentrant registration invalidates this selection; fail closed.
