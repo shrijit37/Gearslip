@@ -50,6 +50,8 @@ class CarDataSessionTest {
         CarData.detach(old)
         assertNull(CarData.model)
         assertNull(CarData.state.value.speedMps)
+        assertFalse(CarData.onEvent(Protobuf.bytesField(CarData.SPEED, Protobuf.varintField(1, 12_500)), 11))
+        assertNull(CarData.state.value.speedMps)
 
         val current = VehicleSessionState(12)
         CarData.attach(current)

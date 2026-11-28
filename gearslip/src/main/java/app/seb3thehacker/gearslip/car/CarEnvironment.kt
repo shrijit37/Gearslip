@@ -66,6 +66,10 @@ object CarEnvironment {
     /** Pins the session whose callbacks may publish environment values. */
     @Synchronized fun attach(session: EnvironmentSessionState) {
         this.session = session
+        insetsFlow.value = app.seb3thehacker.gearslip.Insets.NONE
+        vehicleFlow.value = ""
+        sensorNight = null
+        darkOutsideFlow.value = false
     }
 
     /** Closes [session] and resets its values; a stale detach cannot reset a newer session. */
@@ -79,8 +83,12 @@ object CarEnvironment {
         darkOutsideFlow.value = false
     }
 
+    /**
+     * With no session attached, only preview/test writes (no generation) are allowed; a caller
+     * presenting a generation must be refused instead of silently bypassing the gate.
+     */
     private fun authorized(expectedGeneration: Long?): Boolean =
-        session?.authorize(expectedGeneration) ?: true
+        session?.authorize(expectedGeneration) ?: (expectedGeneration == null)
 
     @Volatile private var sensorNight: Boolean? = null
     /** Set once the car UI starts; the cluster screen draws with it too. */

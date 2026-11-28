@@ -48,8 +48,9 @@ class CarEnvironmentSessionTest {
         assertTrue(CarEnvironment.setVehicle("Clio", Insets.NONE, 21))
         val newer = EnvironmentSessionState(22)
         CarEnvironment.attach(newer)
+        assertTrue(CarEnvironment.setVehicle("Golf", Insets.NONE, 22))
         CarEnvironment.detach(session) // superseded: must not clear the newer session's values
-        assertEquals("Clio", CarEnvironment.vehicle.value)
+        assertEquals("Golf", CarEnvironment.vehicle.value)
         CarEnvironment.detach(newer)
         assertEquals("", CarEnvironment.vehicle.value)
     }
