@@ -27,6 +27,7 @@ import app.seb3thehacker.gearslip.protocol.InputProtocol
 import app.seb3thehacker.gearslip.protocol.TouchPoint
 import app.seb3thehacker.gearslip.surface.AppCommands
 import app.seb3thehacker.gearslip.surface.api.CommandSink
+import app.seb3thehacker.gearslip.surface.api.KeyMap
 import app.seb3thehacker.gearslip.surface.FrameOutput
 import app.seb3thehacker.gearslip.surface.FrameSources
 import app.seb3thehacker.gearslip.surface.FrameSource
