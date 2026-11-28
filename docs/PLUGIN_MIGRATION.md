@@ -268,10 +268,10 @@ silently dropped; each names the work that is actually blocking it.
   as trusted. Until the allowlist is decided, an external binder provider must stay untrusted and
   cannot be given command access. The WebView reference renderer is blocked on the same decision
   because it is the first consumer of that external surface contract.
-- **Remaining test seams (finding 10).** The entry attach decision and factory-selected frame-source
-  routing are now covered by pure seams. The under-lock second guard and the full successful start
-  path still lack tests: driving them needs Android's main looper, so that last case needs an
-  instrumentation test, not another pure-JVM case.
+- **Remaining test seams (finding 10).** The entry attach decision, the under-lock second guard
+  and factory-selected frame-source routing are now covered by pure seams. Only the full
+  successful start path still lacks a test: it reaches the autostart scope on Android's main
+  looper, so that last case needs an instrumentation test, not another pure-JVM case.
 
 ## Risks and gates
 
