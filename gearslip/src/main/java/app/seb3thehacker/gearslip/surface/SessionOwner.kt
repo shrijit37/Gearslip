@@ -46,7 +46,7 @@ class SessionOwner(val generation: Long) {
     }
 
     /** Asks the car to show its own interface; refused once this session is closed. */
-    fun requestExit(expectedGeneration: Long): Boolean {
+    @Synchronized fun requestExit(expectedGeneration: Long): Boolean {
         if (!authorized(expectedGeneration)) return false
         val handler = exitHandler ?: return false
         handler()
@@ -54,7 +54,7 @@ class SessionOwner(val generation: Long) {
     }
 
     /** Ends this session: later mutations are refused even if the generation happens to match. */
-    fun close() {
+    @Synchronized fun close() {
         closed = true
         exitHandler = null
     }

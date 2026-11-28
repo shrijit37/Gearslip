@@ -446,7 +446,7 @@ class GearslipRunner(
         val detail = if (messageId == MSG_FRAMING_ERROR) "framing error" else "unexpected message"
         log.w("head unit terminated the protocol: $detail")
         SessionReport.fail(SessionReport.Category.UNKNOWN, detail, state.name, "protocol $messageId")
-        SessionStatus.failed("Protocol error", "The head unit reported a $detail.")
+        SessionStatus.failed("Protocol error", "The head unit reported a $detail.", sessionOwner?.generation)
         running = false
     }
 
@@ -496,7 +496,7 @@ class GearslipRunner(
             authenticationFailed = true
             drainWriterOnExit = true
             running = false
-            SessionStatus.failed("Unsupported protocol", "The head unit requested protocol $major.$minor.")
+            SessionStatus.failed("Unsupported protocol", "The head unit requested protocol $major.$minor.", sessionOwner?.generation)
             return
         }
         state = State.TLS_HANDSHAKE
@@ -518,6 +518,7 @@ class GearslipRunner(
             SessionStatus.failed(
                 "Secure connection failed",
                 "The secure handshake could not be completed. Check the session log for details.",
+                sessionOwner?.generation,
             )
             state = State.DONE
             authenticationFailed = true
@@ -559,6 +560,7 @@ class GearslipRunner(
                 SessionStatus.failed(
                     "Head unit rejected the certificate",
                     reason,
+                    sessionOwner?.generation,
                 )
                 state = State.DONE
                 authenticationFailed = true
@@ -573,6 +575,7 @@ class GearslipRunner(
                 SessionStatus.failed(
                     "Head unit rejected the certificate",
                     "Authentication failed. The head unit does not trust the certificate in use.",
+                    sessionOwner?.generation,
                 )
                 state = State.DONE
                 authenticationFailed = true
@@ -584,7 +587,7 @@ class GearslipRunner(
                     "Unexpected status. Check MessageStatus.proto in aasdk for the meaning " +
                         "before drawing any conclusion.",
                 )
-                SessionStatus.failed("Unexpected response", "The head unit answered authentication with status $status.")
+                SessionStatus.failed("Unexpected response", "The head unit answered authentication with status $status.", sessionOwner?.generation)
                 state = State.DONE
                 authenticationFailed = true
             }
@@ -1142,7 +1145,7 @@ class GearslipRunner(
                         "PHASE A FAILED (channel open rejected)",
                         "The head unit refused to open the video channel (status=$status).",
                     )
-                    SessionStatus.failed("Video channel refused", "The head unit would not open the video channel (status $status).")
+                    SessionStatus.failed("Video channel refused", "The head unit would not open the video channel (status $status).", sessionOwner?.generation)
                     return
                 }
                 // Setup { required MediaCodecType type = 1 }
@@ -1740,14 +1743,17 @@ class GearslipRunner(
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
+                sessionOwner?.generation,
             )
             State.TLS_HANDSHAKE, State.WAIT_AUTH -> SessionStatus.failed(
                 "Connection dropped during setup",
                 "The head unit disconnected while securing the link. This usually means it rejected the certificate.",
+                sessionOwner?.generation,
             )
             State.WAIT_SDR -> SessionStatus.failed(
                 "Connection dropped after authentication",
                 "The certificate was accepted but the head unit disconnected before finishing setup.",
+                sessionOwner?.generation,
             )
         }
         when (state) {

@@ -43,8 +43,11 @@ object SessionStatus {
      * Reports the phase to the owner using the generation presented by the caller. With no owner
      * attached (phone-screen errors before a session starts) the UI snapshot is still published.
      */
-    private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean =
-        owner?.setPhase(expectedGeneration ?: pinnedGeneration, phase) ?: true
+    private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean {
+        val current = owner ?: return true // phone-screen failures before any session attached
+        val expected = expectedGeneration ?: return false
+        return current.setPhase(expected, phase)
+    }
 
     private val flow = MutableStateFlow(
         Snapshot(
