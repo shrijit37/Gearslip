@@ -1,6 +1,7 @@
 package app.seb3thehacker.gearslip.surface
 
 import android.content.Context
+import app.seb3thehacker.gearslip.GearslipLog
 import java.util.concurrent.atomic.AtomicLong
 
 /** Who may see the full session snapshot. External renderers get the redacted view. */
@@ -42,23 +43,35 @@ object HeadunitSurfaces {
         this.factory = factory
     }
 
-    fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust) = synchronized(this) {
+    /** Returns false when the surface declares an unsupported contract version. */
+    fun installSurface(surface: HeadunitSurface?, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (surface != null && !SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            return@synchronized false
+        }
         generationCounter.incrementAndGet()
         this.trust = trust
         factory = null
         installed = surface
+        true
     }
 
     /** The instance installed with [installSurface]/[installSurfaceIfAbsent], if any; factories are per session. */
     val current: HeadunitSurface? get() = installed
 
     /** Installs an instance only when nothing is registered, atomically with the check. */
-    fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust) = synchronized(this) {
+    /** Returns false when the surface declares an unsupported contract version. */
+    fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (!SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            return@synchronized false
+        }
         if (factory == null && installed == null) {
             generationCounter.incrementAndGet()
             this.trust = trust
             installed = surface
         }
+        true
     }
 
     /**
@@ -72,14 +85,26 @@ object HeadunitSurfaces {
         // factory that installs itself from inside invoke() would otherwise pick its own trust.
         val capturedGeneration = generationCounter.get()
         val capturedTrusted = trust == SurfaceTrust.TRUSTED
-        val surface = if (context != null) factory?.invoke(context.applicationContext) ?: installed else installed
+        val produced = if (context != null) factory?.invoke(context.applicationContext) else null
+        val surface = when {
+            produced != null && !SurfaceContract.accepts(produced.version) -> {
+                GearslipLog.w("surface: factory produced ${produced.id} v${produced.version}; running headless")
+                runCatching { produced.detach() }.onFailure {
+                    GearslipLog.w("surface: detach of unsupported ${produced.id} failed: ${it.message}")
+                }
+                null
+            }
+            produced != null -> produced
+            else -> installed
+        }
         val changed = generationCounter.get() != capturedGeneration ||
             (trust == SurfaceTrust.TRUSTED) != capturedTrusted
         // A reentrant registration invalidates this selection; fail closed.
         SurfaceSelection(
             surface = if (changed) null else surface,
             generation = if (changed) generationCounter.get() else capturedGeneration,
-            trusted = !changed && capturedTrusted,
+            // No surface means headless and untrusted, even when the factory was trusted.
+            trusted = !changed && capturedTrusted && surface != null,
         )
     }
 

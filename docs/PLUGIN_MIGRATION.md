@@ -65,7 +65,8 @@
 
 6. **The registry has a generation but no swap routing.** `HeadunitSurfaces.generation()` bumps on
    every install/clear; a `SessionState` pins it at attach and stops publishing after a swap. There
-   is still no version negotiation or multi-surface routing: one surface owns the screen end to end.
+   is still no multi-surface routing: `SurfaceContract` now refuses a renderer whose version differs,
+   but one surface still owns the screen end to end.
 
 7. **Only encoded frames are accepted by default.** `FrameSource` still requires the plug-in to
    produce H.264. `PROVIDES_PIXELS` and `PixelLeaseProvider` now let a renderer supply a Surface that
@@ -236,8 +237,8 @@ silently dropped; each names the work that is actually blocking it.
   owners are still process-wide. Moving them needs a session owner that owns mutation and a
   generation, so parallel sessions and clean tests remain blocked until that refactor lands.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
-  the whole session; `version` exists but no negotiation or mismatch refusal is implemented, and
-  renderers cannot supply their own key maps (finding 8).
+  the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
+  is pending, and renderers cannot supply their own key maps (finding 8).
 - **Encoder-backed pixel frames (Phase 3 / finding 7).** The lease API and `attachSurface` caller
   exist, but no `FrameSource` consumes the renderer's pixels into H.264. That needs a MediaCodec
   input-surface implementation and frame-pacing measurements on a device; it cannot be validated by
