@@ -49,6 +49,15 @@ class KeyBindingRequestTest {
         assertEquals(64, KeyBindingRequest.keycodes(emptyList(), emptyList(), map, trusted = true).size)
     }
 
+    @Test fun `repeated declarations do not consume the key budget`() {
+        val map = KeyMap(mapOf(700 to KeyAction.CONSUME, 701 to KeyAction.CONSUME))
+        val repeated = List(100) { 700 to KeyAction.CONSUME }.toMap() + map.bindings
+        assertEquals(
+            setOf(700, 701),
+            KeyBindingRequest.keycodes(emptyList(), emptyList(), KeyMap(repeated), trusted = true).toSet(),
+        )
+    }
+
     @Test fun `no map keeps the advertised list unchanged`() {
         assertEquals(
             listOf(KeyCodes.BACK),

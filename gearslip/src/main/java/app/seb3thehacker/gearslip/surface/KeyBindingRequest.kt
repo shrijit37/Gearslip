@@ -27,6 +27,8 @@ internal object KeyBindingRequest {
         val declared = map?.bindings?.keys.orEmpty().let { keys ->
             if (trusted) keys else keys.filter { it in allowed }
         }
-        return (advertised + coreDefaults + declared.take(MAX_DECLARED_KEYS)).distinct()
+        // Deduplicate before applying the cap, so repeated declarations cannot crowd out other
+        // keys the renderer actually declared.
+        return (advertised + coreDefaults + declared.distinct().take(MAX_DECLARED_KEYS)).distinct()
     }
 }
