@@ -147,7 +147,9 @@ class SurfaceFailureIsolationTest {
         // A factory-produced surface is checked at selection time, not registration time.
         HeadunitSurfaces.install({ wrong }, SurfaceTrust.TRUSTED)
         try {
-            assertNull(HeadunitSurfaces.select(InMemoryContext()).surface)
+            val selection = HeadunitSurfaces.select(InMemoryContext())
+            assertNull(selection.surface)
+            assertFalse(selection.trusted)
         } finally {
             HeadunitSurfaces.clear()
         }

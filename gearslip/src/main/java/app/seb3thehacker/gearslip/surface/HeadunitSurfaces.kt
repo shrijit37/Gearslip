@@ -60,12 +60,18 @@ object HeadunitSurfaces {
     val current: HeadunitSurface? get() = installed
 
     /** Installs an instance only when nothing is registered, atomically with the check. */
-    fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust) = synchronized(this) {
-        if (factory == null && installed == null && SurfaceContract.accepts(surface.version)) {
+    /** Returns false when the surface declares an unsupported contract version. */
+    fun installSurfaceIfAbsent(surface: HeadunitSurface, trust: SurfaceTrust): Boolean = synchronized(this) {
+        if (!SurfaceContract.accepts(surface.version)) {
+            GearslipLog.w("surface: refusing ${surface.id} v${surface.version}; expected v${SurfaceContract.CURRENT_VERSION}")
+            return@synchronized false
+        }
+        if (factory == null && installed == null) {
             generationCounter.incrementAndGet()
             this.trust = trust
             installed = surface
         }
+        true
     }
 
     /**
@@ -83,6 +89,9 @@ object HeadunitSurfaces {
         val surface = when {
             produced != null && !SurfaceContract.accepts(produced.version) -> {
                 GearslipLog.w("surface: factory produced ${produced.id} v${produced.version}; running headless")
+                runCatching { produced.detach() }.onFailure {
+                    GearslipLog.w("surface: detach of unsupported ${produced.id} failed: ${it.message}")
+                }
                 null
             }
             produced != null -> produced
@@ -94,7 +103,8 @@ object HeadunitSurfaces {
         SurfaceSelection(
             surface = if (changed) null else surface,
             generation = if (changed) generationCounter.get() else capturedGeneration,
-            trusted = !changed && capturedTrusted,
+            // No surface means headless and untrusted, even when the factory was trusted.
+            trusted = !changed && capturedTrusted && surface != null,
         )
     }
 

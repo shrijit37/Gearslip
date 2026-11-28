@@ -238,7 +238,7 @@ silently dropped; each names the work that is actually blocking it.
   generation, so parallel sessions and clean tests remain blocked until that refactor lands.
 - **Multi-surface routing and negotiation (Phase 2).** One surface still owns focus and input for
   the whole session; `SurfaceContract` refuses mismatched versions, but multi-surface focus routing
-  renderers cannot supply their own key maps (finding 8).
+  is pending, and renderers cannot supply their own key maps (finding 8).
 - **Encoder-backed pixel frames (Phase 3 / finding 7).** The lease API and `attachSurface` caller
   exist, but no `FrameSource` consumes the renderer's pixels into H.264. That needs a MediaCodec
   input-surface implementation and frame-pacing measurements on a device; it cannot be validated by
