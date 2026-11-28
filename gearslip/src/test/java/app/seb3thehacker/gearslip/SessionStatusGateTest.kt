@@ -18,6 +18,20 @@ class SessionStatusGateTest {
         assertEquals("Accessory missing", SessionStatus.state.value.headline)
     }
 
+    @Test fun `a closed owner cannot publish a hint`() {
+        val owner = SessionOwner(SessionGenerations.next())
+        SessionStatus.attach(owner)
+        try {
+            val before = SessionStatus.state.value
+            owner.close()
+            SessionStatus.stillConnecting(SessionStatus.Link.WIRELESS, owner.generation)
+            assertEquals(before, SessionStatus.state.value)
+            assertEquals(1, owner.rejected.value)
+        } finally {
+            SessionStatus.detach(owner)
+        }
+    }
+
     @Test fun `a stale generation cannot publish after detach`() {
         val owner = SessionOwner(SessionGenerations.next())
         SessionStatus.attach(owner)

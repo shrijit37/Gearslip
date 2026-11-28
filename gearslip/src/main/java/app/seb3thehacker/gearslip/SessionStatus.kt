@@ -70,7 +70,7 @@ object SessionStatus {
     fun stillConnecting(link: Link, expectedGeneration: Long? = null) = synchronized(this) {
         // A phone-UI hint has no generation and is still allowed; a runner hint must own a live
         // session, otherwise a late callback can update the hint after detach.
-        if (expectedGeneration != null && owner?.generation != expectedGeneration) return@synchronized
+        if (expectedGeneration != null && owner?.owns(expectedGeneration) != true) return@synchronized
         val now = flow.value
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
