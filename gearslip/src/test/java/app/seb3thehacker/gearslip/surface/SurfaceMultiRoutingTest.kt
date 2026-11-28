@@ -1,11 +1,16 @@
 package app.seb3thehacker.gearslip.surface
 
 import app.seb3thehacker.gearslip.CertProvider
+import app.seb3thehacker.gearslip.car.CarKeys
 import app.seb3thehacker.gearslip.GearslipRunner
 import app.seb3thehacker.gearslip.Protobuf
 import app.seb3thehacker.gearslip.car.InMemoryContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -90,6 +95,49 @@ class SurfaceMultiRoutingTest {
         runner.stop()
         assertEquals(0, first.detaches) // the failure was contained by SurfaceGuard
         assertEquals(1, second.detaches)
+    }
+
+    @Test fun `a failed detach is retried without detaching healthy peers twice`() {
+        val first = FakeSurface(emptySet()).apply { failDetach = true }
+        val second = FakeSurface(emptySet())
+        val generation = HeadunitSurfaces.generation()
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = first,
+            selectionGeneration = generation,
+            selectionTrusted = true,
+            otherSurfaces = listOf(SurfaceRegistration("second", second, true, generation)),
+        )
+        runner.stop()
+        runner.stop()
+        assertEquals(0, first.detaches)
+        assertEquals(1, second.detaches)
+    }
+
+    @Test fun `a trusted second surface can suppress core key handling`() = runBlocking {
+        val primary = FakeSurface(setOf(SurfaceCapability.KEYS)) // untrusted primary
+        val second = FakeSurface(setOf(SurfaceCapability.KEYS)).apply { consumeKeys = true }
+        val generation = HeadunitSurfaces.generation()
+        val runner = GearslipRunner(
+            ByteArrayInputStream(byteArrayOf()), ByteArrayOutputStream(), ::identity,
+            surface = primary,
+            selectionGeneration = generation,
+            selectionTrusted = false,
+            otherSurfaces = listOf(SurfaceRegistration("second", second, true, generation)),
+        )
+        val seen = mutableListOf<CarKeys.ScreenKey>()
+        val collector = launch { CarKeys.screenKeys.collect { seen += it } }
+        try {
+            yield()
+            invoke(runner, "onKeyEvent", Protobuf.bytesField(1, Protobuf.varintField(1, 4) + Protobuf.varintField(2, 1)))
+            delay(50)
+            assertEquals(1, primary.keys.size)
+            assertEquals(1, second.keys.size)
+            assertEquals(0, seen.size)
+        } finally {
+            collector.cancel()
+            runner.stop()
+        }
     }
 
     @Test fun `a primary consume does not starve the second surface of keys`() {
