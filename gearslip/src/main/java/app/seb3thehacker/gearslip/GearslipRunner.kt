@@ -221,7 +221,12 @@ class GearslipRunner(
             if (!attached) {
                 // A failed attach may still have allocated resources; detach is the contract's
                 // cleanup hook. Contain that call too and keep trying the remaining registrations.
-                surfaceGuard.call("failedAttach.detach") { registration.surface.detach() }
+                val cleaned = surfaceGuard.callValue("failedAttach.detach", false) {
+                    registration.surface.detach()
+                    true
+                }
+                // Do not let the later release pass detach this surface a second time.
+                if (cleaned) detachedSurfaces[index] = true
             }
             // One frame source feeds the car. Even a throwing attach may have created one; stop it
             // instead of losing the reference, and keep trying the remaining registrations.

@@ -96,12 +96,6 @@ object HeadunitSurfaces {
             GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
             return@synchronized false
         }
-        // Two keys for one instance would deliver every callback twice; replacing a key would
-        // silently drop the old renderer. Callers must clear one key before reusing it.
-        if (extras.containsKey(key) || isDuplicate(surface)) {
-            GearslipLog.w("surface: refusing duplicate registration for ${surface.id} under $key")
-            return@synchronized false
-        }
         extras[key] = surface to trust
         generationCounter.incrementAndGet()
         true
@@ -157,8 +151,13 @@ object HeadunitSurfaces {
         val freshExtras = extras.toList()
         // A reentrant change to one extra must not throw away the primary surface or the other
         // extras: scope the invalidation to the slots that actually changed.
+        // A reentrantly registered trusted extra changes who may see raw state: fail closed rather
+        // than pinning the old primary trust with a newly trusted renderer in the same selection.
+        val newTrustedExtra = freshExtras.any { (key, registered) ->
+            registered.second == SurfaceTrust.TRUSTED && capturedExtras.toMap()[key]?.second != SurfaceTrust.TRUSTED
+        }
         val primaryChanged = (trust == SurfaceTrust.TRUSTED) != capturedTrusted ||
-            installed !== capturedInstalled || factory !== capturedFactory
+            installed !== capturedInstalled || factory !== capturedFactory || newTrustedExtra
         SurfaceSelection(
             surface = if (primaryChanged) null else surface,
             generation = freshGeneration,
