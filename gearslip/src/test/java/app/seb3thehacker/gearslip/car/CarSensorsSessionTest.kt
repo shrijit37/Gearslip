@@ -35,6 +35,8 @@ class CarSensorsSessionTest {
         CarSensors.onDiscovered(listOf(3), 33)
         CarSensors.detach(old)
         assertTrue(CarSensors.readings.value.isEmpty())
+        assertFalse(CarSensors.onEvent(batch(3), 33)) // no session: a generation cannot publish
+        assertTrue(CarSensors.readings.value.isEmpty())
 
         val current = SensorSessionState(34)
         CarSensors.attach(current)

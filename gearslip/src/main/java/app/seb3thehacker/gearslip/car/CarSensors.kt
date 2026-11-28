@@ -18,6 +18,8 @@ object CarSensors {
 
     @Synchronized fun attach(session: SensorSessionState) {
         this.session = session
+        // Nothing may leak from the window where no session was attached.
+        readingsFlow.value = emptyList()
     }
 
     @Synchronized fun detach(session: SensorSessionState) {
@@ -27,8 +29,12 @@ object CarSensors {
         readingsFlow.value = emptyList()
     }
 
+    /**
+     * With no session attached, only preview/test writes (no generation) are allowed; a caller
+     * presenting a generation must be refused rather than silently bypassing the gate.
+     */
     private fun authorized(expectedGeneration: Long?): Boolean =
-        session?.authorize(expectedGeneration) ?: true
+        session?.authorize(expectedGeneration) ?: (expectedGeneration == null)
 
     /** Seeds one row per sensor type the head unit advertised, so the screen shows what's on
      * offer even before the first event for it arrives. */
