@@ -46,7 +46,7 @@ object CarServices {
      * Session-originated calls present a generation; app-lifecycle calls do not and stay allowed.
      */
     internal fun owns(expectedGeneration: Long?): Boolean =
-        expectedGeneration == null || session?.owns(expectedGeneration) == true
+        expectedGeneration == null || session?.isActive(expectedGeneration) == true
 
     /** Buffering counts as playing: an app between songs is about to make sound again. */
     private val PLAYING_STATES = setOf(PlaybackState.STATE_PLAYING, PlaybackState.STATE_BUFFERING)
