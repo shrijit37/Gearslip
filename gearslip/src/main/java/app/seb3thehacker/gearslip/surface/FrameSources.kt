@@ -9,6 +9,19 @@ package app.seb3thehacker.gearslip.surface
  * placeholder instead of taking the session down with it.
  */
 internal object FrameSources {
+    /**
+     * Chooses a source from one atomic [SurfaceSelection] rather than from a bare surface, so the
+     * generation and trust captured by the registry cannot be split from the instance used here.
+     */
+    /** Convenience for callers that already hold a registry selection. */
+    fun choose(
+        selection: SurfaceSelection,
+        context: SurfaceContext,
+        spec: VideoSpec,
+        fallback: FrameSource,
+        guard: SurfaceGuard? = null,
+    ): FrameSource = choose(selection.surface, context, spec, fallback, guard)
+
     fun choose(
         surface: HeadunitSurface?,
         context: SurfaceContext,

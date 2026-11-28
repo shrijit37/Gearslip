@@ -95,9 +95,10 @@
 10. **Test coverage has holes at exactly the migration seam.** `SurfacePluginTest` covers selection,
     basic routing and detach; `SurfaceFailureIsolationTest` covers the factory path, throwing plug-ins
     and generation swaps; `SurfaceForwardingTest` covers focus, bitrate forwarding and trusted vs
-    untrusted key interception and sync-frame forwarding; and `UpdateDecisionTest` covers generation
-    bumps and queued installs. Still untested: attach-under-stop and the factory-selected surface's
-    exact frame-source routing.
+    untrusted key interception and sync-frame forwarding; `KeyRoutingTest` covers per-renderer key
+    maps; `SurfaceAttachGateTest` proves the runner consults the pure stopped/detached decision;
+    and `SurfaceFactoryRoutingTest` chains a factory-produced selection into the exact frame-source
+    choice. Still untested: the under-lock second attach guard and the full successful start path.
 
 11. **Docs and comments were stale about rendering.** [BUILDING_APPS.md](BUILDING_APPS.md#drawing-a-map)
     described a virtual display and chrome overlays that no longer exist, said Gearslip renders
@@ -254,9 +255,10 @@ silently dropped; each names the work that is actually blocking it.
 - **External plug-ins and WebView renderer (Phase 5).** The binder spec, permission/signing
   allowlist and WebView reference renderer need a security decision about which external callers may
   receive the redacted snapshot and submit commands. That decision is the blocker for implementation.
-- **Remaining test seams (finding 10).** Attach-under-stop and the factory-selected surface's exact
-  frame-source routing still lack tests. Driving the successful start path needs Android's main
-  looper, so covering the routing case needs an instrumentation test, not another pure-JVM case.
+- **Remaining test seams (finding 10).** The entry attach decision and factory-selected frame-source
+  routing are now covered by pure seams. The under-lock second guard and the full successful start
+  path still lack tests: driving them needs Android's main looper, so that last case needs an
+  instrumentation test, not another pure-JVM case.
 
 ## Risks and gates
 
