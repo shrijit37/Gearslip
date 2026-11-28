@@ -39,9 +39,12 @@ object SessionStatus {
         }
     }
 
-    /** Reports the phase to the owner using the caller's pinned generation. */
-    private fun ownedPhase(phase: SessionPhase): Boolean =
-        owner?.setPhase(pinnedGeneration, phase) ?: false
+    /**
+     * Reports the phase to the owner using the generation presented by the caller. With no owner
+     * attached (phone-screen errors before a session starts) the UI snapshot is still published.
+     */
+    private fun ownedPhase(phase: SessionPhase, expectedGeneration: Long?): Boolean =
+        owner?.setPhase(expectedGeneration ?: pinnedGeneration, phase) ?: true
 
     private val flow = MutableStateFlow(
         Snapshot(
@@ -53,8 +56,8 @@ object SessionStatus {
 
     val state: StateFlow<Snapshot> = flow
 
-    fun connecting(stage: String) {
-        if (!ownedPhase(SessionPhase.CONNECTING)) return
+    fun connecting(stage: String, expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.CONNECTING, expectedGeneration)) return
         flow.value = Snapshot(Phase.CONNECTING, "Connecting", stage)
     }
 
@@ -64,20 +67,20 @@ object SessionStatus {
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
 
-    fun projecting() {
-        if (!ownedPhase(SessionPhase.PROJECTING)) return
+    fun projecting(expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.PROJECTING, expectedGeneration)) return
         flow.value = Snapshot(Phase.PROJECTING, "Projecting", "Streaming to the head unit.")
     }
 
-    fun failed(headline: String, detail: String) {
-        if (!ownedPhase(SessionPhase.FAILED)) return
+    fun failed(headline: String, detail: String, expectedGeneration: Long? = null) {
+        if (!ownedPhase(SessionPhase.FAILED, expectedGeneration)) return
         flow.value = Snapshot(Phase.FAILED, headline, detail)
     }
 
     /** Keeps an earlier failure visible: a rejection is followed by a disconnect every time. */
-    fun disconnected() {
+    fun disconnected(expectedGeneration: Long? = null) {
         if (flow.value.phase == Phase.FAILED) return
-        if (!ownedPhase(SessionPhase.DISCONNECTED)) return
+        if (!ownedPhase(SessionPhase.DISCONNECTED, expectedGeneration)) return
         flow.value = Snapshot(Phase.DISCONNECTED, "Disconnected", "The head unit is no longer connected.")
     }
 }

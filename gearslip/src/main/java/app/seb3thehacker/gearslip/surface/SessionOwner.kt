@@ -22,7 +22,7 @@ class SessionOwner(val generation: Long) {
     private val _projected = MutableStateFlow(true)
     val projected: StateFlow<Boolean> = _projected.asStateFlow()
 
-    /** True when a stale session tried to mutate this owner; used by the core to log and stop it. */
+    /** Count of refused mutations; the core can log a spike as evidence of a stale session. */
     private val _rejected = MutableStateFlow(0)
     val rejected: StateFlow<Int> = _rejected.asStateFlow()
 

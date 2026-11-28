@@ -260,7 +260,7 @@ class GearslipRunner(
         sessionOwner = owner
         CarFocus.attach(owner)
         SessionStatus.attach(owner)
-        SessionStatus.connecting("Connected to the head unit")
+        SessionStatus.connecting("Connected to the head unit", sessionOwner?.generation)
         log.i("device=${Build.MANUFACTURER} ${Build.MODEL}  android=${Build.VERSION.RELEASE} (sdk ${Build.VERSION.SDK_INT})")
 
         // The head unit speaks first, and some give up if the phone doesn't read within about a
@@ -353,7 +353,11 @@ class GearslipRunner(
         lastSensorNight = null
         CarEnvironment.setSensorNight(null) // back to the clock until a car says otherwise
         CarServices.pausePhoneMedia()
-        SessionStatus.disconnected()
+        SessionStatus.disconnected(sessionOwner?.generation)
+        sessionOwner?.let { owner ->
+            CarFocus.detach(owner)
+            SessionStatus.detach(owner)
+        }
     }
 
     private fun handleFrame(frame: Frames.Frame) {
@@ -471,7 +475,7 @@ class GearslipRunner(
         log.i("-> ByeByeResponse")
         drainWriterOnExit = true
         running = false
-        SessionStatus.disconnected()
+        SessionStatus.disconnected(sessionOwner?.generation)
     }
 
     private fun onVersionRequest(body: ByteArray) {
@@ -496,7 +500,7 @@ class GearslipRunner(
             return
         }
         state = State.TLS_HANDSHAKE
-        SessionStatus.connecting("Securing the link")
+        SessionStatus.connecting("Securing the link", sessionOwner?.generation)
         log.i("awaiting ClientHello - the head unit is the TLS client, we are the server")
     }
 
@@ -542,7 +546,7 @@ class GearslipRunner(
             0 -> {
                 log.i("STATUS_SUCCESS - certificate accepted; confirming with service discovery")
                 state = State.WAIT_SDR
-                SessionStatus.connecting("Certificate accepted - discovering services")
+                SessionStatus.connecting("Certificate accepted - discovering services", sessionOwner?.generation)
                 sendServiceDiscoveryRequest()
             }
             -2, -23, -24 -> {
@@ -662,7 +666,7 @@ class GearslipRunner(
             log.i("no vehicle profile matched - default display settings (add one to vehicles.json)")
         }
         CarEnvironment.setVehicle(profile?.name ?: "Unknown vehicle", profile?.insets ?: Insets.NONE)
-        SessionStatus.connecting("Starting video")
+        SessionStatus.connecting("Starting video", sessionOwner?.generation)
 
         startVideoChannel(body)
     }
@@ -1356,7 +1360,7 @@ class GearslipRunner(
             frameSource = source
             runCatching {
                 surfaceGuard.call("frameSource.start") { source.start(output) }
-                SessionStatus.projecting()
+                SessionStatus.projecting(sessionOwner?.generation)
                 BluetoothAudioCheck.onProjecting()
                 LocationCheck.onProjecting()
             }.onFailure { e -> log.e("encoder start failed", e) }
@@ -1726,7 +1730,13 @@ class GearslipRunner(
             State.DONE -> {}
         }
         when (state) {
-            State.DONE -> SessionStatus.disconnected()
+            State.DONE -> {
+                SessionStatus.disconnected(sessionOwner?.generation)
+                sessionOwner?.let { owner ->
+                    CarFocus.detach(owner)
+                    SessionStatus.detach(owner)
+                }
+            }
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
