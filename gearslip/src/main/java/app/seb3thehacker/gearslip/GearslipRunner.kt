@@ -342,6 +342,7 @@ class GearslipRunner(
 
     fun stop() {
         stopped = true
+        inputChannelOpen = false
         running = false
         cancelAutostart()
         writer.shutdownNow()
@@ -1025,7 +1026,10 @@ class GearslipRunner(
             MSG_CHANNEL_OPEN_RESPONSE -> {
                 val status = Protobuf.readInt32Field(body, 1)
                 log.i("<- ChannelOpenResponse (input): status=$status")
-                if (status == 0) sendKeyBinding()
+                if (status == 0) {
+                    inputChannelOpen = true
+                    sendKeyBinding()
+                }
             }
 
             MSG_KEY_BINDING_RESPONSE ->
@@ -1089,9 +1093,11 @@ class GearslipRunner(
      *
      *   KeyBindingRequest { repeated int32 keycodes = 1 [packed = true]; }
      */
+    @Volatile private var inputChannelOpen = false
+
     private fun sendKeyBinding() {
-        // An output-only head unit has no input channel to bind keys on.
-        if (inputChannelId < 0) return
+        // Only an accepted input channel in a live session may receive a privileged key request.
+        if (inputChannelId < 0 || !inputChannelOpen || !attachGate(stopped, surfaceDetached)) return
         // A renderer cannot receive a key the car was never asked to send. keyMap() is guarded and
         // the registration is re-checked just like at dispatch time.
         val advertised = inputKeycodes
@@ -1110,10 +1116,12 @@ class GearslipRunner(
         val keycodes = KeyBindingRequest.keycodes(advertised, coreDefaults, declared, trustedSurface)
         val packed = keycodes.fold(ByteArray(0)) { acc, code -> acc + Protobuf.varint(code.toLong()) }
         val body = Protobuf.varint(((1 shl 3) or 2).toLong()) + Protobuf.varint(packed.size.toLong()) + packed
-        // The renderer may have been swapped while the plug-in callback and the packing ran; do
-        // not send a stale renderer's key set over the privileged input channel.
-        if (registrationStale()) return
-        send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
+        // The renderer may have been swapped while the plug-in callback and the packing ran. Hold
+        // the same lock releaseSurface() uses so the final check and the send cannot interleave.
+        synchronized(surfaceLock) {
+            if (registrationStale()) return@synchronized
+            send(MSG_KEY_BINDING_REQUEST, body, encrypted = true, channel = inputChannelId)
+        }
         log.i("-> KeyBindingRequest(keycodes=$keycodes)")
     }
 
