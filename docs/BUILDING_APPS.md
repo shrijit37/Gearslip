@@ -271,7 +271,9 @@ Gearslip drops these altogether:
 
 ## Gearslip apps
 
-This section specifies protocol version 1. Gearslip does not yet implement it.
+This section specifies protocol version 1. Gearslip does not yet implement it; the blocker is a
+trust decision (which external callers may receive the redacted snapshot and submit commands), not
+the wire format.
 
 A Gearslip app describes a screen and lets the attached head-unit surface render it, using the
 frame geometry, insets and current day or night state. Your app draws nothing and receives no
