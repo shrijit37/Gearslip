@@ -363,8 +363,10 @@ object CarServices {
     }
 
     /**
-     * The session ended: unbind the hosted apps and drop their location keep-alive holds. Safe on
-     * every session exit, including a car-initiated drop where no UI teardown runs.
+     * Ends this session: unbind the hosted apps and drop their location keep-alive holds. Only
+     * the owner presenting this generation may tear down; a stale call is refused. The runner
+     * calls this on every car-initiated exit before detaching the owner, so no UI teardown is
+     * needed. App-lifecycle teardown without a session uses [disconnectHostsForShutdown].
      *
      * Audio capture is deliberately left alone here. CarAudio.detach() opens a grace window so a
      * cable that slips or a wireless link that drops briefly can reconnect without the driver
@@ -372,7 +374,6 @@ object CarServices {
      * window. Only an explicit teardown - the disconnect button or the activity being destroyed -
      * calls CarAudio.release(), and the grace timer releases it if no car returns.
      */
-    /** Session teardown: the generation is mandatory, so a stale owner cannot skip the gate. */
     fun disconnectHosts(expectedGeneration: Long) = synchronized(this) {
         if (!owns(expectedGeneration)) return@synchronized
         teardownHosts()
