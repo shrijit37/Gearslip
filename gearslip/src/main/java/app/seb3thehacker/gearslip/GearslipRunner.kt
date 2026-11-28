@@ -1733,13 +1733,7 @@ class GearslipRunner(
             State.DONE -> {}
         }
         when (state) {
-            State.DONE -> {
-                SessionStatus.disconnected(sessionOwner?.generation)
-                sessionOwner?.let { owner ->
-                    CarFocus.detach(owner)
-                    SessionStatus.detach(owner)
-                }
-            }
+            State.DONE -> SessionStatus.disconnected(sessionOwner?.generation)
             State.WAIT_VERSION -> SessionStatus.failed(
                 "Head unit never started talking",
                 "The connection opened but the head unit sent nothing. Check the phone is set to use Gearslip for this USB accessory.",
@@ -1778,6 +1772,10 @@ class GearslipRunner(
                     "framing rather than the head unit.",
             )
             State.DONE -> log.i("connection closed after the run completed")
+        }
+        sessionOwner?.let { owner ->
+            CarFocus.detach(owner)
+            SessionStatus.detach(owner)
         }
         SessionReport.print()
     }

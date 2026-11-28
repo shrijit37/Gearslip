@@ -23,12 +23,12 @@ object SessionStatus {
 
     @Volatile private var owner: SessionOwner? = null
     /** Makes [owner] the authoritative phase owner for this session. */
-    fun attach(owner: SessionOwner) {
+    @Synchronized fun attach(owner: SessionOwner) {
         this.owner = owner
     }
 
     /** Closes the owner at session end; later phase writes from it are refused. */
-    fun detach(owner: SessionOwner) {
+    @Synchronized fun detach(owner: SessionOwner) {
         if (this.owner === owner) {
             owner.close()
             this.owner = null
@@ -63,7 +63,9 @@ object SessionStatus {
     }
 
     /** Still connecting after [GearslipRunner]'s patience ran out: Home says what to try. */
-    fun stillConnecting(link: Link) {
+    fun stillConnecting(link: Link, expectedGeneration: Long? = null) {
+        val current = owner
+        if (current != null && expectedGeneration != current.generation) return
         val now = flow.value
         if (now.phase == Phase.CONNECTING) flow.value = now.copy(stuckOn = link)
     }
