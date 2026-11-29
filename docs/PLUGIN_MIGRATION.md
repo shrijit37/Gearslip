@@ -1,7 +1,7 @@
 # Plug-in migration: audit and plan
 
-> **Status: in progress.** This records the findings of a full-tree review of `main` at `e5e86e3`
-> and the plan to finish the UI-as-plug-in migration. The design target is in
+> **Status: in progress.** This records the findings of a full-tree review of `main` and the
+> plan to finish the UI-as-plug-in migration. The design target is in
 > [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md). Each phase lands as its own small PR; phases
 > marked **done** below are implemented, the rest are still planned. The currently shipped contract
 > is [HEADUNIT_SURFACES.md](HEADUNIT_SURFACES.md).
@@ -97,13 +97,15 @@
    `LruCache<String, Bitmap>` and `:85` returns a `Bitmap` — so pure screen models need rasterization
    moved into the renderer.
 
-10. **Test coverage has holes at exactly the migration seam.** `SurfacePluginTest` covers selection,
-    basic routing and detach; `SurfaceFailureIsolationTest` covers the factory path, throwing plug-ins
-    and generation swaps; `SurfaceForwardingTest` covers focus, bitrate forwarding and trusted vs
-    untrusted key interception and sync-frame forwarding; `KeyRoutingTest` covers per-renderer key
-    maps; `SurfaceAttachGateTest` proves the runner consults the pure stopped/detached decision;
-    and `SurfaceFactoryRoutingTest` chains a factory-produced selection into the exact frame-source
-    choice. Still untested: the under-lock second attach guard and the full successful start path.
+10. **One test seam is still open.** `SurfacePluginTest` covers selection, basic routing and
+    detach; `SurfaceFailureIsolationTest` covers the factory path, throwing plug-ins and generation
+    swaps; `SurfaceForwardingTest` covers focus, bitrate forwarding and trusted vs untrusted key
+    interception and sync-frame forwarding; `KeyRoutingTest` covers per-renderer key maps;
+    `SurfaceAttachGateTest` proves the runner consults the pure stopped/detached decision;
+    `SurfaceFactoryRoutingTest` chains a factory-produced selection into the exact frame-source
+    choice; and the under-lock attach re-check has its own case. Only the full successful start
+    path is untested: it reaches the autostart scope on Android's main looper and needs an
+    instrumentation test.
 
 11. **Docs and comments were stale about rendering.** [BUILDING_APPS.md](BUILDING_APPS.md#drawing-a-map)
     described a virtual display and chrome overlays that no longer exist, said Gearslip renders

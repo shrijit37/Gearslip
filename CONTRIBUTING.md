@@ -8,7 +8,10 @@ start there if you aren't sure where to begin.
 Open an issue on [GitHub](https://github.com/twinksoftware/gearslip/issues) and include:
 
 - your car's make, model, and year, and whether the head unit is the original one; and
-- the log from the drive. Open Logs on the phone app's home screen and tap Share log.
+- the log from the drive. Gearslip writes one file per launch under its app files directory. Pull
+  the newest one without root:
+  `adb shell ls /sdcard/Android/data/app.seb3thehacker.gearslip.dev/files/gearslip-*.log`, then
+  `adb pull <path from that list>`.
 
 The log records your phone, its Android version, the Gearslip version, the head unit, and
 why the connection ended. Most car bugs can't be fixed without it. Head units often report

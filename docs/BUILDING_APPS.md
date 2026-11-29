@@ -15,8 +15,8 @@ and a renderer will draw it once installed, and it also runs on Android Auto. Wr
 when you ship audio. Write a Gearslip app when you want a screen the Car App Library cannot
 describe.
 
-Gearslip's package name is `app.seb3thehacker.gearslip`. It declares
-`android.car.permission.TEMPLATE_RENDERER`.
+Published Gearslip builds are the `debug` build type, so the installed package is
+`app.seb3thehacker.gearslip.dev`. Gearslip declares `android.car.permission.TEMPLATE_RENDERER`.
 
 ---
 
@@ -41,7 +41,8 @@ entry:
 ```xml
 <!-- res/values/arrays.xml -->
 <array name="hosts_allowlist">
-    <item>4cc56ebdd13a54d260eca9b7e2b2ae6b30e2f225bfda8f508f0709edf084948b,app.seb3thehacker.gearslip</item>
+    <!-- The digest and package of the Gearslip build you actually installed. -->
+    <item>YOUR_CERT_SHA256,app.seb3thehacker.gearslip.dev</item>
 </array>
 ```
 
@@ -54,9 +55,10 @@ public HostValidator createHostValidator() {
 }
 ```
 
-That digest belongs to Gearslip's release signing certificate. A Gearslip you built yourself
-carries your own debug key and a different digest, so read the fingerprint off the APK you
-actually installed when an allowlist entry fails to match.
+The digest must match the certificate that signed the APK you installed. Published builds use
+the repository's signing key when it is configured and a throwaway debug key otherwise, so no
+single digest fits every release; a Gearslip you built yourself has your own key too. Read the
+fingerprint off the installed APK when an allowlist entry fails to match.
 
 Write each entry as the digest first, then a comma, then the package name. The digest is the
 SHA-256 of the host's signing certificate as 64 lowercase hex characters, with no colons and no
