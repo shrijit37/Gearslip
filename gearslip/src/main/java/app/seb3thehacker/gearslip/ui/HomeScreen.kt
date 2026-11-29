@@ -74,6 +74,7 @@ import app.seb3thehacker.gearslip.update.UpdateChecker
 fun HomeScreen(
     onOpenSettings: () -> Unit,
     onDisconnect: () -> Unit,
+    onOpenPreview: () -> Unit,
     onOpenCarGroup: (CarGroup) -> Unit,
 ) {
     val status by SessionStatus.state.collectAsStateWithLifecycle()
@@ -110,9 +111,16 @@ fun HomeScreen(
                 }
 
                 // Sits at the bottom, where a thumb reaches it.
-                Column(Modifier.padding(vertical = 16.dp)) {
+                Column(
+                    Modifier.padding(vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Button(onClick = onOpenPreview, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                        Spacer(Modifier.size(8.dp))
+                        Text(stringResource(R.string.home_preview))
+                    }
                     if (live) {
-                        Spacer(Modifier.height(16.dp))
                         Button(onClick = onDisconnect, modifier = Modifier.fillMaxWidth().height(56.dp)) {
                             Text(stringResource(R.string.home_disconnect))
                         }
