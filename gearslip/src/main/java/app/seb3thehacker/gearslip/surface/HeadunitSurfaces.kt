@@ -3,6 +3,9 @@ package app.seb3thehacker.gearslip.surface
 import android.content.Context
 import app.seb3thehacker.gearslip.GearslipLog
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Who may see the full session snapshot. External renderers get the redacted view. */
 enum class SurfaceTrust { TRUSTED, UNTRUSTED }
@@ -45,6 +48,18 @@ object HeadunitSurfaces {
     /** Extra surfaces keyed by a stable id. The primary slot above stays the first surface. */
     private val extras = LinkedHashMap<String, Pair<HeadunitSurface, SurfaceTrust>>()
 
+    /**
+     * The last selection, including a factory-produced surface. A factory's result is otherwise
+     * local to [select], so a phone-screen reader could only see the headless slot. Published under
+     * the same lock as the registration it describes.
+     */
+    private val _selection = MutableStateFlow<SurfaceSelection?>(null)
+    val selection: StateFlow<SurfaceSelection?> = _selection.asStateFlow()
+
+    init {
+        _selection.value = select(null)
+    }
+
     /** A renderer must not be registered twice: that would double-deliver every callback. */
     private fun isDuplicate(surface: HeadunitSurface): Boolean =
         installed === surface || extras.values.any { it.first === surface }
@@ -57,6 +72,7 @@ object HeadunitSurfaces {
         this.trust = trust
         installed = null
         this.factory = factory
+        _selection.value = select(null)
     }
 
     /** Returns false when the surface declares an unsupported contract version. */
@@ -73,6 +89,7 @@ object HeadunitSurfaces {
         this.trust = trust
         factory = null
         installed = surface
+        _selection.value = select(null)
         true
     }
 
@@ -103,12 +120,16 @@ object HeadunitSurfaces {
         }
         extras[key] = surface to trust
         generationCounter.incrementAndGet()
+        _selection.value = select(null)
         true
     }
 
     /** Removes one additional surface. The primary selection is untouched. */
     fun clear(key: String) = synchronized(this) {
-        if (extras.remove(key) != null) generationCounter.incrementAndGet()
+        if (extras.remove(key) != null) {
+            generationCounter.incrementAndGet()
+            _selection.value = select(null)
+        }
     }
 
     /** Installs an instance only when nothing is registered, atomically with the check. */
@@ -127,6 +148,7 @@ object HeadunitSurfaces {
             generationCounter.incrementAndGet()
             this.trust = trust
             installed = surface
+            _selection.value = select(null)
         }
         true
     }
@@ -167,7 +189,7 @@ object HeadunitSurfaces {
         }
         val primaryChanged = (trust == SurfaceTrust.TRUSTED) != capturedTrusted ||
             installed !== capturedInstalled || factory !== capturedFactory || newTrustedExtra
-        SurfaceSelection(
+        val selected = SurfaceSelection(
             surface = if (primaryChanged) null else surface,
             generation = freshGeneration,
             // No surface means headless and untrusted, even when the factory was trusted.
@@ -181,6 +203,9 @@ object HeadunitSurfaces {
                 )
             },
         )
+        // Publish the produced surface too: a phone-screen reader must never invoke the factory.
+        _selection.value = selected
+        selected
     }
 
     fun clear() = synchronized(this) {
@@ -189,5 +214,6 @@ object HeadunitSurfaces {
         factory = null
         installed = null
         extras.clear()
+        _selection.value = select(null)
     }
 }

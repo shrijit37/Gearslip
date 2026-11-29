@@ -45,7 +45,7 @@ import app.seb3thehacker.gearslip.CertProvider
 import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.update.UpdateChecker
 
-private enum class Screen { HOME, SETTINGS, CERT_SETUP, SETUP_GUIDE, RECOMMENDED_APPS, CAR_GROUP, SAVED_PLACES }
+private enum class Screen { HOME, SETTINGS, CERT_SETUP, SETUP_GUIDE, RECOMMENDED_APPS, CAR_GROUP, SAVED_PLACES, PREVIEW }
 
 /** Three screens and a back stack of depth one: no navigation library needed. */
 @Composable
@@ -126,6 +126,7 @@ fun GearslipApp(onDisconnect: () -> Unit, onRequestCallScreening: () -> Unit) {
                 Screen.HOME -> HomeScreen(
                     onOpenSettings = { screen = Screen.SETTINGS },
                     onDisconnect = onDisconnect,
+                    onOpenPreview = { screen = Screen.PREVIEW },
                     onOpenCarGroup = {
                         if (it == CarGroup.PLACES) {
                             screen = Screen.SAVED_PLACES
@@ -142,6 +143,7 @@ fun GearslipApp(onDisconnect: () -> Unit, onRequestCallScreening: () -> Unit) {
                 )
                 Screen.RECOMMENDED_APPS -> RecommendedAppsScreen(onBack = { screen = Screen.SETTINGS })
                 Screen.SAVED_PLACES -> SavedPlacesScreen(onBack = { screen = Screen.HOME })
+                Screen.PREVIEW -> PreviewScreen(onBack = { screen = Screen.HOME })
                 Screen.CERT_SETUP -> CertSetupScreen(
                     onDone = {
                         screen = if (AppSettings.hasSeenPermissionsSetup(context)) Screen.HOME else Screen.SETUP_GUIDE

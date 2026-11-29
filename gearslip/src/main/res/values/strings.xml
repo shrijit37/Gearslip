@@ -254,6 +254,24 @@
     <string name="home_location_allow">Allow location</string>
     <string name="home_location_not_now">Not now</string>
 
+    <!-- Renderer preview -->
+    <string name="home_preview">Preview renderer</string>
+    <string name="preview_title">Renderer preview</string>
+    <string name="preview_frame">Frame · %1$d × %2$d @ %3$d dpi</string>
+    <string name="preview_note">The frame shows the car\'s size and the density the renderer uses. No pixels are drawn on the phone.</string>
+    <string name="preview_surface">Attached surface</string>
+    <string name="preview_extras">Additional surfaces</string>
+    <string name="preview_no_surface">No surface attached — running headless.</string>
+    <string name="preview_trusted">Trusted: full snapshot</string>
+    <string name="preview_untrusted">Untrusted: redacted snapshot</string>
+    <string name="preview_capabilities">Capabilities: %1$s</string>
+    <string name="preview_cap_frames">Own frames</string>
+    <string name="preview_cap_pixels">Own pixels</string>
+    <string name="preview_cap_touch">Touch</string>
+    <string name="preview_cap_keys">Keys and knobs</string>
+    <string name="preview_cap_none">None</string>
+    <string name="preview_session">Session: %1$s</string>
+
     <!-- Car audio dialogs -->
     <string name="audio_bt_title">Play car audio over Bluetooth?</string>
     <string name="audio_never_ask">Never ask, using a computer</string>
