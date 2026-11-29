@@ -36,15 +36,17 @@ import app.seb3thehacker.gearslip.surface.SurfaceCapability
 /**
  * A read-only look at what the session would render, opened from Home.
  *
- * [HeadunitSurfaces.select] is called with a null context on purpose: a real call would run the
- * factory and create a renderer. This reads the installed surface and extras without side effects.
+ * The selection is collected from [HeadunitSurfaces.selection], which the registry publishes when
+ * a session selects a surface and whenever a registration changes. The null-context read is only a
+ * fallback: invoking the factory here would create or replace a renderer for a live session.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PreviewScreen(onBack: () -> Unit) {
     val session by SessionStatus.state.collectAsStateWithLifecycle()
     val frame by CarEnvironment.frame.collectAsStateWithLifecycle()
-    val selection = HeadunitSurfaces.select(null)
+    val observed by HeadunitSurfaces.selection.collectAsStateWithLifecycle()
+    val selection = observed ?: HeadunitSurfaces.select(null)
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,

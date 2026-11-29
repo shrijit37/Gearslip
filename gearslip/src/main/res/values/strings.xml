@@ -258,7 +258,7 @@
     <string name="home_preview">Preview renderer</string>
     <string name="preview_title">Renderer preview</string>
     <string name="preview_frame">Frame · %1$d × %2$d @ %3$d dpi</string>
-    <string name="preview_note">The frame shows the size and density the car reports. No pixels are drawn on the phone.</string>
+    <string name="preview_note">The frame shows the car\'s size and the density the renderer uses. No pixels are drawn on the phone.</string>
     <string name="preview_surface">Attached surface</string>
     <string name="preview_extras">Additional surfaces</string>
     <string name="preview_no_surface">No surface attached — running headless.</string>
