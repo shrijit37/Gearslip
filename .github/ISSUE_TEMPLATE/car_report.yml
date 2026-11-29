@@ -70,5 +70,7 @@ body:
     attributes:
       label: Log
       description: |
-        Needed if the car doesn't work. On the phone, open Logs from Gearslip's home screen and tap Share log. Drag the file here.
+        Needed if the car doesn't work. Pull the newest log from Gearslip's app files directory without root:
+        `adb shell ls /sdcard/Android/data/app.seb3thehacker.gearslip.dev/files/gearslip-*.log`, then
+        `adb pull <path from that list>`. Drag the file here. [How to pull it](https://github.com/twinksoftware/gearslip/blob/main/CONTRIBUTING.md#reporting-a-bug).
       placeholder: Drop the log file here.

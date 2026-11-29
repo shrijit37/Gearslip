@@ -1,8 +1,8 @@
 # Cars
 
-Drivers who share usage notes tell us which cars Gearslip works in. This list comes from
-those notes, and from our own testing. A car shows up here once Gearslip has reached its
-screen at least once.
+Drivers who open issues tell us which cars Gearslip works in. This list comes from those
+reports, from the logs they attach, and from our own testing. A car shows up here once
+Gearslip has reached its screen at least once.
 
 The year is the one the car reports. Some cars report the year of the head unit instead,
 and some don't say.
@@ -46,5 +46,5 @@ here by name. Most of these are from around 2020 or later.
 
 ## Add your car
 
-Turn on usage notes in Gearslip's setup or Settings, and drive once. If your car is missing
-or listed wrongly, open an issue.
+Drive once, then open an issue if your car is missing or listed wrongly. Attach the log from
+that drive; [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-bug) says how to pull it off the phone.
