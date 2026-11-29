@@ -61,7 +61,9 @@ body:
     attributes:
       label: Log
       description: |
-        On the phone, open Logs from Gearslip's home screen and tap Share log. Drag the file here.
+        Pull the newest log from Gearslip's app files directory without root:
+        `adb shell ls /sdcard/Android/data/app.seb3thehacker.gearslip.dev/files/gearslip-*.log`, then
+        `adb pull <path from that list>`. Drag the file here. [How to pull it](https://github.com/twinksoftware/gearslip/blob/main/CONTRIBUTING.md#reporting-a-bug).
         The log records your phone, its Android version, the Gearslip version, and why the connection ended.
       placeholder: Drop the log file here.
     validations:
