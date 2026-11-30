@@ -43,8 +43,15 @@ internal class WebBridge(context: android.content.Context, existing: WebView? = 
         // to the bundled page so a future link or redirect cannot hand command access to another
         // document, and force a fresh handshake whenever the page is reloaded.
         webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url.toString()
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                blockNavigation(request.url.toString())
+
+            /** API 23 WebView calls only the String overload; keep the same pin there. */
+            @Suppress("DEPRECATION", "OVERRIDE_DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean =
+                blockNavigation(url)
+
+            private fun blockNavigation(url: String?): Boolean {
                 val blocked = url != PAGE_URL
                 if (blocked) GearslipLog.w("web-ui: blocked navigation to $url")
                 return blocked

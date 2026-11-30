@@ -55,7 +55,7 @@ internal fun PreviewScreen(onBack: () -> Unit) {
     val webHost = remember { PreviewWebHost(context) }
     DisposableEffect(webHost) {
         webHost.start()
-        onDispose { webHost.stop() }
+        onDispose { webHost.dispose() }
     }
 
     Scaffold(

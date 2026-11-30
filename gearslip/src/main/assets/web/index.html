@@ -62,18 +62,13 @@
 
     <section id="controls" class="page">
       <h2>Commands</h2>
-      <p class="muted">Every button goes through the core's validated command sink.</p>
-      <div class="row">
-        <button data-command="setAudioTransport" data-pipe="true">Audio → car</button>
-        <button data-command="setAudioTransport" data-pipe="false">Audio → phone</button>
-      </div>
+      <p class="muted">Renderer-safe commands only: the native sink still checks trust, generation and session state.</p>
       <div class="row">
         <button data-command="requestFocus" data-projected="true">Focus projected</button>
         <button data-command="requestFocus" data-projected="false">Focus lost</button>
       </div>
       <div class="row">
         <button data-command="syncFrame">Request keyframe</button>
-        <button data-command="exitToCar">Exit to car</button>
       </div>
       <h3>Input from the car</h3>
       <pre id="input-log">No touch, key or rotate events yet.</pre>

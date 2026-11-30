@@ -20,7 +20,11 @@ class WebAssetsTest {
     @Test fun `every demo button sends a command the core accepts`() {
         val html = assets.resolve("index.html").readText()
         val commands = Regex("""data-command="([a-zA-Z]+)"""").findAll(html).map { it.groupValues[1] }.toSet()
+        val allowed = setOf("sendKey", "requestFocus", "syncFrame")
         assertTrue("demo page has no command buttons", commands.isNotEmpty())
+        assertTrue("demo exposes commands the surface refuses: $commands", commands.all { it in allowed })
+        assertFalse(html.contains("data-command=\"exitToCar\""))
+        assertFalse(html.contains("data-command=\"setAudioTransport\""))
         commands.forEach { name ->
             val envelope = when (name) {
                 "setAudioTransport" -> """{"name":"$name","pipe":true}"""

@@ -117,7 +117,8 @@ object WebUiContract {
         json.decodeFromString(NonceEnvelope.serializer(), text).nonce
     }.getOrNull()
 
-    /** Compare secrets in constant time: this nonce is the only guard on car commands. */
+    /** Constant-time comparison of a session-correlation token; the native command sink, not this
+     * page-visible value, is the authorization boundary. */
     fun noncesEqual(supplied: String?, expected: String): Boolean {
         if (supplied == null || expected.isEmpty()) return false
         return MessageDigest.isEqual(
