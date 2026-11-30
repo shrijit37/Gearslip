@@ -37,6 +37,13 @@ internal class WebBridge(context: android.content.Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var collector: Job? = null
 
+    /** The session this bridge is currently serving; -1 means no live session. */
+    @Volatile private var sessionGeneration: Long = -1L
+    /** Set only after the page reports a compatible contract version for that generation. */
+    @Volatile private var acceptedGeneration: Long = -1L
+    /** Most recent encoded state, replayed once when a compatible page finishes its handshake. */
+    @Volatile private var latestState: String? = null
+
     /** A renderer's key policy, if the page declared one, for [WebSurface.keyMap]. */
     @Volatile var declaredKeyMap: KeyMap? = null
         private set
@@ -44,12 +51,18 @@ internal class WebBridge(context: android.content.Context) {
     /** Start publishing one session's state. Safe to call again after a detach. */
     fun attach(context: SurfaceContext, generation: Long) {
         collector?.cancel()
+        sessionGeneration = generation
+        acceptedGeneration = -1L
+        latestState = null
+        declaredKeyMap = null
         collector = scope.launch {
             context.snapshot.collectLatest { snapshot ->
                 val json = WebUiContract.encodeState(snapshot, generation)
-                callPage("gearslipOnState", json)
+                latestState = json
+                if (acceptedGeneration == generation) callPage("gearslipOnState", json)
             }
         }
+        // The page must report its version back before any live state is delivered.
         callPage("gearslipOnSession", """{"generation":$generation,"version":${WebUiContract.VERSION}}""")
     }
 
@@ -57,7 +70,14 @@ internal class WebBridge(context: android.content.Context) {
     fun detach() {
         collector?.cancel()
         collector = null
+        sessionGeneration = -1L
+        acceptedGeneration = -1L
+        latestState = null
+        declaredKeyMap = null
     }
+
+    private fun isAccepted(): Boolean =
+        sessionGeneration >= 0 && acceptedGeneration == sessionGeneration
 
     /** Forward input decoded from the car to the page, in negotiated frame coordinates. */
     fun input(json: String) = callPage("gearslipOnInput", json)
@@ -81,8 +101,30 @@ internal class WebBridge(context: android.content.Context) {
     }
 
     private inner class JsApi {
+        /** The page's first call: no state and no commands until it reports a matching version. */
+        @JavascriptInterface
+        fun reportVersion(version: Int) {
+            val generation = sessionGeneration
+            if (generation < 0L) {
+                GearslipLog.w("web-ui: version reported outside a session")
+                return
+            }
+            if (!WebUiContract.accepts(version)) {
+                acceptedGeneration = -1L
+                GearslipLog.w("web-ui: refused page contract v$version; expected v${WebUiContract.VERSION}")
+                return
+            }
+            acceptedGeneration = generation
+            // Replay the snapshot the collector may have encoded before the handshake landed.
+            latestState?.let { callPage("gearslipOnState", it) }
+        }
+
         @JavascriptInterface
         fun submitCommand(json: String) {
+            if (!isAccepted()) {
+                GearslipLog.w("web-ui: refused command before a valid handshake")
+                return
+            }
             val command = WebUiContract.decodeCommand(json)
             if (command == null) {
                 GearslipLog.w("web-ui: refused command from page")
@@ -94,6 +136,10 @@ internal class WebBridge(context: android.content.Context) {
 
         @JavascriptInterface
         fun declareKeyMap(json: String) {
+            if (!isAccepted()) {
+                GearslipLog.w("web-ui: refused key map before a valid handshake")
+                return
+            }
             val map = WebUiContract.decodeKeyMap(json)
             if (map == null) {
                 GearslipLog.w("web-ui: refused key map from page")

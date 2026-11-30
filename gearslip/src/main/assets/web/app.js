@@ -53,6 +53,10 @@
   window.gearslipOnSession = function (json) {
     var info = JSON.parse(json);
     $('session-info').textContent = 'contract v' + info.version + ' · generation ' + info.generation;
+    // The native bridge withholds live state until it sees this version back.
+    if (window.GearslipBridge && typeof info.version === 'number') {
+      window.GearslipBridge.reportVersion(info.version);
+    }
   };
 
   window.gearslipOnState = function (json) {

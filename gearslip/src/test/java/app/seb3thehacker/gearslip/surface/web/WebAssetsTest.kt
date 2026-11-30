@@ -35,5 +35,6 @@ class WebAssetsTest {
         val js = assets.resolve("app.js").readText()
         assertTrue("page does not install the state callback", js.contains("window.gearslipOnState"))
         assertTrue("page does not submit commands", js.contains("GearslipBridge.submitCommand"))
+        assertTrue("page does not complete the version handshake", js.contains("GearslipBridge.reportVersion"))
     }
 }
