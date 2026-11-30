@@ -44,6 +44,7 @@ class WebAssetsTest {
         val source = File("src/main/java/app/seb3thehacker/gearslip/surface/web/WebBridge.kt").readText()
         assertTrue("no WebView navigation guard", source.contains("shouldOverrideUrlLoading"))
         assertTrue("navigation is not pinned to the bundled page", source.contains(PAGE_URL))
+        assertTrue("subresources are not allowlisted exactly", source.contains("ALLOWED_ASSETS"))
     }
 
     private companion object {

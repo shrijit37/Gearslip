@@ -49,7 +49,7 @@ internal class WebBridge(context: android.content.Context) {
             /** Covers subresources and POST navigations, which the URL callback does not see. */
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val url = request.url.toString()
-                if (!url.startsWith("file:///android_asset/web/")) {
+                if (url !in ALLOWED_ASSETS) {
                     GearslipLog.w("web-ui: blocked subresource $url")
                     return WebResourceResponse(
                         "text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)),
@@ -73,6 +73,10 @@ internal class WebBridge(context: android.content.Context) {
 
     private companion object {
         const val PAGE_URL = "file:///android_asset/web/index.html"
+        const val SCRIPT_URL = "file:///android_asset/web/app.js"
+        const val STYLE_URL = "file:///android_asset/web/style.css"
+        /** Exact allowlist: a prefix check would accept traversal and query/fragment variants. */
+        val ALLOWED_ASSETS = setOf(PAGE_URL, SCRIPT_URL, STYLE_URL)
     }
 
     private val main = Handler(Looper.getMainLooper())
