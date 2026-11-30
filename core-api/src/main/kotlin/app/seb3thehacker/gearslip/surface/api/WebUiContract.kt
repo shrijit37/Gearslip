@@ -64,7 +64,8 @@ object WebUiContract {
         KeyMapEnvelope(keyMap.bindings.mapKeys { (code, _) -> code.toString() }.mapValues { (_, action) -> action.name }),
     )
 
-    /** JS → core: returns null for unknown commands, bad versions or incomplete messages. */
+    /** JS → core: returns null for unknown commands or incomplete messages. Version and nonce
+     * checks happen in the handshake, not here. */
     fun decodeCommand(text: String): SurfaceCommand? = runCatching {
         val message = json.decodeFromString(CommandEnvelope.serializer(), text)
         when (message.name) {

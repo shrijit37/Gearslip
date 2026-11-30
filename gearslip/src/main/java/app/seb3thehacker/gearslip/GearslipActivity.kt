@@ -118,8 +118,8 @@ class GearslipActivity : ComponentActivity() {
         // P1 composition root: the bundled HTML/CSS/JS surface is installed as the trusted
         // in-process renderer. It declares no frame capability, so the car still receives the
         // placeholder while the core-to-page link is proven in the phone's renderer preview.
-        // installSurfaceIfAbsent never clobbers a renderer registered earlier in app init, and
-        // isEmpty() avoids even constructing (and leaking) a WebView that would be refused.
+        // installSurfaceIfAbsent never clobbers an existing primary or factory; isEmpty() uses
+        // the same predicate, so a WebView that would be refused is never constructed.
         if (HeadunitSurfaces.isEmpty()) {
             val surface = WebSurface(applicationContext)
             if (HeadunitSurfaces.installSurfaceIfAbsent(surface, SurfaceTrust.TRUSTED)) {

@@ -33,14 +33,12 @@ class WebSurface(context: Context) : HeadunitSurface {
 
     override fun attach(context: SurfaceContext, spec: VideoSpec): FrameSource? {
         generation = HeadunitSurfaces.generation()
-        bridge.setContext(context)
         bridge.attach(context, generation)
         return null
     }
 
     override fun detach() {
         bridge.detach()
-        bridge.setContext(null)
     }
 
     override fun onFocus(projected: Boolean) {

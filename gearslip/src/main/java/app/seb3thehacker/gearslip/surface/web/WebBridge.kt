@@ -64,13 +64,7 @@ internal class WebBridge(context: android.content.Context) {
                 declaredKeyMap = null
                 // Keep latestState: a handshake after a reload must be able to replay the
                 // snapshot already encoded for this session instead of waiting for a change.
-                val generation = sessionGeneration
-                if (generation >= 0L) {
-                    callPage(
-                        "gearslipOnSession",
-                        """{"generation":$generation,"version":${WebUiContract.VERSION},"nonce":"$nonce"}""",
-                    )
-                }
+                currentSessionMessage()?.let { callPage("gearslipOnSession", it) }
             }
         }
         addJavascriptInterface(JsApi(), "GearslipBridge")
@@ -85,6 +79,10 @@ internal class WebBridge(context: android.content.Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var collector: Job? = null
 
+    /** All authority flips and page calls are checked under this lock, in one critical section. */
+    private val authority = Any()
+    private data class CachedState(val generation: Long, val json: String)
+
     /** The session this bridge is currently serving; -1 means no live session. */
     @Volatile private var sessionGeneration: Long = -1L
     /** Set only after the page reports a compatible contract version and this session's nonce. */
@@ -92,8 +90,10 @@ internal class WebBridge(context: android.content.Context) {
     /** A fresh secret per attach; every privileged page call must echo it. */
     @Volatile private var nonce: String = ""
     @Volatile private var disposed: Boolean = false
-    /** Most recent encoded state, replayed once when a compatible page finishes its handshake. */
-    @Volatile private var latestState: String? = null
+    /** Most recent encoded state, tagged so a cancelled collector cannot replay into a new session. */
+    @Volatile private var latestState: CachedState? = null
+    /** Set while a session is attached; the sink itself enforces trust and generation. */
+    @Volatile private var surfaceContext: SurfaceContext? = null
 
     /** A renderer's key policy, if the page declared one, for [WebSurface.keyMap]. */
     @Volatile var declaredKeyMap: KeyMap? = null
@@ -102,34 +102,50 @@ internal class WebBridge(context: android.content.Context) {
     /** Start publishing one session's state. Safe to call again after a detach. */
     fun attach(context: SurfaceContext, generation: Long) {
         collector?.cancel()
-        sessionGeneration = generation
-        acceptedGeneration = -1L
-        nonce = UUID.randomUUID().toString()
-        latestState = null
-        declaredKeyMap = null
+        synchronized(authority) {
+            sessionGeneration = generation
+            acceptedGeneration = -1L
+            nonce = UUID.randomUUID().toString()
+            latestState = null
+            declaredKeyMap = null
+            surfaceContext = context
+        }
         collector = scope.launch {
             context.snapshot.collectLatest { snapshot ->
                 val json = WebUiContract.encodeState(snapshot, generation)
-                latestState = json
-                if (acceptedGeneration == generation) callPage("gearslipOnState", json)
+                synchronized(authority) {
+                    // A cancelled collector from a previous session may still be running; its
+                    // write must not become the replay state for the new session.
+                    if (sessionGeneration == generation) {
+                        latestState = CachedState(generation, json)
+                        if (acceptedGeneration == generation) callPage("gearslipOnState", json)
+                    }
+                }
             }
         }
         // The page must report its version and nonce back before live state is delivered.
-        callPage(
-            "gearslipOnSession",
-            """{"generation":$generation,"version":${WebUiContract.VERSION},"nonce":"$nonce"}""",
-        )
+        currentSessionMessage()?.let { callPage("gearslipOnSession", it) }
     }
 
     /** Stop publishing; keep the WebView so the phone preview still shows the last state. */
     fun detach() {
         collector?.cancel()
         collector = null
-        sessionGeneration = -1L
-        acceptedGeneration = -1L
-        nonce = ""
-        latestState = null
-        declaredKeyMap = null
+        synchronized(authority) {
+            sessionGeneration = -1L
+            acceptedGeneration = -1L
+            nonce = ""
+            latestState = null
+            declaredKeyMap = null
+            surfaceContext = null
+        }
+    }
+
+    /** Session envelope for the current authority, or null when no session is attached. */
+    private fun currentSessionMessage(): String? = synchronized(authority) {
+        val generation = sessionGeneration
+        if (generation < 0L) null
+        else """{"generation":$generation,"version":${WebUiContract.VERSION},"nonce":"$nonce"}"""
     }
 
     /** Release the WebView and bridge scope when this surface is truly retired, not per session. */
@@ -142,10 +158,16 @@ internal class WebBridge(context: android.content.Context) {
         webView.destroy()
     }
 
-    private fun isAccepted(): Boolean =
-        !disposed && sessionGeneration >= 0 && acceptedGeneration == sessionGeneration
-
-    private fun hasNonce(json: String): Boolean = nonce.isNotEmpty() && WebUiContract.nonce(json) == nonce
+    /** Authorize one page call and capture its sink in the same critical section. */
+    private fun authorize(json: String): SurfaceContext? = synchronized(authority) {
+        if (disposed || sessionGeneration < 0 || acceptedGeneration != sessionGeneration ||
+            nonce.isEmpty() || WebUiContract.nonce(json) != nonce
+        ) {
+            null
+        } else {
+            surfaceContext
+        }
+    }
 
     /** Forward input decoded from the car to the page, in negotiated frame coordinates. */
     fun input(json: String) = callPage("gearslipOnInput", json)
@@ -173,32 +195,33 @@ internal class WebBridge(context: android.content.Context) {
         /** The page's first call: no state and no commands until it echoes version and nonce. */
         @JavascriptInterface
         fun reportVersion(json: String) {
-            val generation = sessionGeneration
-            if (generation < 0L) {
-                GearslipLog.w("web-ui: version reported outside a session")
+            val handshake = WebUiContract.decodeHandshake(json)
+            if (handshake == null || !WebUiContract.accepts(handshake.first)) {
+                synchronized(authority) { acceptedGeneration = -1L }
+                GearslipLog.w("web-ui: refused page contract; expected v${WebUiContract.VERSION}")
                 return
             }
-            val handshake = WebUiContract.decodeHandshake(json)
-            when {
-                handshake == null || !WebUiContract.accepts(handshake.first) -> {
-                    acceptedGeneration = -1L
-                    GearslipLog.w("web-ui: refused page contract; expected v${WebUiContract.VERSION}")
-                }
-                handshake.second != nonce -> {
+            val replay = synchronized(authority) {
+                val generation = sessionGeneration
+                if (generation < 0L) {
+                    null
+                } else if (handshake.second != nonce) {
                     acceptedGeneration = -1L
                     GearslipLog.w("web-ui: refused handshake with a stale nonce")
-                }
-                else -> {
+                    null
+                } else {
                     acceptedGeneration = generation
-                    // Replay the snapshot encoded before the handshake landed.
-                    latestState?.let { callPage("gearslipOnState", it) }
+                    // Only replay a snapshot cached for this generation, never a stale one.
+                    latestState?.takeIf { it.generation == generation }?.json
                 }
             }
+            replay?.let { callPage("gearslipOnState", it) }
         }
 
         @JavascriptInterface
         fun submitCommand(json: String) {
-            if (!isAccepted() || !hasNonce(json)) {
+            val context = authorize(json)
+            if (context == null) {
                 GearslipLog.w("web-ui: refused command before a valid handshake")
                 return
             }
@@ -207,13 +230,13 @@ internal class WebBridge(context: android.content.Context) {
                 GearslipLog.w("web-ui: refused command from page")
                 return
             }
-            runCatching { surfaceContext?.commandSink?.submit(command) }
+            runCatching { context.commandSink.submit(command) }
                 .onFailure { GearslipLog.w("web-ui: command rejected: ${it.message}") }
         }
 
         @JavascriptInterface
         fun declareKeyMap(json: String) {
-            if (!isAccepted() || !hasNonce(json)) {
+            if (authorize(json) == null) {
                 GearslipLog.w("web-ui: refused key map before a valid handshake")
                 return
             }
@@ -222,14 +245,7 @@ internal class WebBridge(context: android.content.Context) {
                 GearslipLog.w("web-ui: refused key map from page")
                 return
             }
-            declaredKeyMap = map
+            synchronized(authority) { declaredKeyMap = map }
         }
-    }
-
-    /** Set while a session is attached; the command sink itself enforces trust and generation. */
-    @Volatile private var surfaceContext: SurfaceContext? = null
-
-    fun setContext(context: SurfaceContext?) {
-        surfaceContext = context
     }
 }
