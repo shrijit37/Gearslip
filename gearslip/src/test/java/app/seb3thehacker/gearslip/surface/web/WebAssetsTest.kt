@@ -1,6 +1,7 @@
 package app.seb3thehacker.gearslip.surface.web
 
 import app.seb3thehacker.gearslip.surface.api.WebUiContract
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -45,6 +46,12 @@ class WebAssetsTest {
         assertTrue("no WebView navigation guard", source.contains("shouldOverrideUrlLoading"))
         assertTrue("navigation is not pinned to the bundled page", source.contains(PAGE_URL))
         assertTrue("subresources are not allowlisted exactly", source.contains("ALLOWED_ASSETS"))
+    }
+
+    @Test fun `the preview owns its WebView instead of reparenting the surface`() {
+        val source = File("src/main/java/app/seb3thehacker/gearslip/ui/PreviewScreen.kt").readText()
+        assertTrue("preview has no owned web host", source.contains("PreviewWebHost"))
+        assertFalse("preview reparents the surface WebView", source.contains("selected.webView"))
     }
 
     private companion object {

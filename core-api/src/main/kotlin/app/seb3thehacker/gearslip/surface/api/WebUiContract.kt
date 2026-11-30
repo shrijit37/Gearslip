@@ -37,7 +37,8 @@ object WebUiContract {
     @Serializable
     data class HandshakeEnvelope(val version: Int = 0, val nonce: String = "")
 
-    /** JS → core: every privileged call carries this nonce. */
+    /** JS → core: every page call carries a session-correlation nonce. It is not a secret from
+     * page script; the native sink decides which commands a renderer may issue. */
     @Serializable
     data class NonceEnvelope(val nonce: String? = null)
 

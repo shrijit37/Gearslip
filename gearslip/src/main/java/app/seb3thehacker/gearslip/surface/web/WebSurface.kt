@@ -2,6 +2,7 @@ package app.seb3thehacker.gearslip.surface.web
 
 import android.content.Context
 import android.webkit.WebView
+import app.seb3thehacker.gearslip.GearslipLog
 import app.seb3thehacker.gearslip.protocol.TouchPoint
 import app.seb3thehacker.gearslip.surface.FrameSource
 import app.seb3thehacker.gearslip.surface.HeadunitSurface
@@ -9,8 +10,11 @@ import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.VideoSpec
+import app.seb3thehacker.gearslip.surface.api.CommandSink
 import app.seb3thehacker.gearslip.surface.api.KeyAction
+import app.seb3thehacker.gearslip.surface.api.KeyCodes
 import app.seb3thehacker.gearslip.surface.api.KeyMap
+import app.seb3thehacker.gearslip.surface.api.SurfaceCommand
 
 /**
  * The first in-process HTML/CSS/JS head-unit surface.
@@ -33,8 +37,30 @@ class WebSurface(context: Context) : HeadunitSurface {
 
     override fun attach(context: SurfaceContext, spec: VideoSpec): FrameSource? {
         generation = HeadunitSurfaces.generation()
-        bridge.attach(context, generation)
+        // A page can issue renderer commands, not car-affecting ones. The global sink still checks
+        // trust, generation and session state; this narrows what the page can even ask for.
+        val scoped = object : SurfaceContext by context {
+            override val commandSink = CommandSink { command ->
+                when (command) {
+                    SurfaceCommand.SyncFrame, is SurfaceCommand.RequestFocus -> context.commandSink.submit(command)
+                    is SurfaceCommand.SendKey -> {
+                        if (command.keyCode in MEDIA_KEYS) context.commandSink.submit(command)
+                        else GearslipLog.w("web-ui: refused key ${command.keyCode} from page")
+                    }
+                    SurfaceCommand.ExitToCar, is SurfaceCommand.SetAudioTransport ->
+                        GearslipLog.w("web-ui: refused car-affecting command from page: $command")
+                }
+            }
+        }
+        bridge.attach(scoped, generation)
         return null
+    }
+
+    private companion object {
+        val MEDIA_KEYS = setOf(
+            KeyCodes.MEDIA_PLAY_PAUSE, KeyCodes.MEDIA_STOP, KeyCodes.MEDIA_NEXT,
+            KeyCodes.MEDIA_PREVIOUS, KeyCodes.MEDIA_PLAY, KeyCodes.MEDIA_PAUSE,
+        )
     }
 
     override fun detach() {

@@ -25,13 +25,17 @@ import java.util.UUID
 /**
  * Native half of the HTML/CSS/JS renderer bridge.
  *
- * The WebView loads a bundled, version-pinned page. It observes the session's immutable snapshot
- * through [SurfaceContext] and sends commands back through [SurfaceContext.commandSink]; it never
- * touches a core singleton or a transport directly. Every entry point from JavaScript is wrapped:
- * a bad or hostile page can log an error but cannot end a drive.
+ * The WebView loads a bundled, version-pinned page. It observes a session's immutable snapshot
+ * through [SurfaceContext] and sends commands back through that context's sink; it never touches
+ * a core singleton or a transport directly.
+ *
+ * Trust model: the page is compiled into the app and the sink handed to this bridge is scoped by
+ * [WebSurface] to commands a renderer may safely issue. The nonce in the session envelope is a
+ * per-session correlation token, **not** a secret from script running in the page: it prevents a
+ * stale document from driving the next session, but it is not the authorization boundary.
  */
-internal class WebBridge(context: android.content.Context) {
-    val webView: WebView = WebView(context.applicationContext).apply {
+internal class WebBridge(context: android.content.Context, existing: WebView? = null) {
+    val webView: WebView = (existing ?: WebView(context.applicationContext)).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         setBackgroundColor(Color.BLACK)

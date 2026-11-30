@@ -20,9 +20,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -33,7 +36,6 @@ import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.car.CarEnvironment
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
-import app.seb3thehacker.gearslip.surface.web.WebSurface
 
 /**
  * A read-only look at what the session would render, opened from Home.
@@ -49,6 +51,12 @@ internal fun PreviewScreen(onBack: () -> Unit) {
     val frame by CarEnvironment.frame.collectAsStateWithLifecycle()
     val observed by HeadunitSurfaces.selection.collectAsStateWithLifecycle()
     val selection = observed ?: HeadunitSurfaces.select(null)
+    val context = LocalContext.current
+    val webHost = remember { PreviewWebHost(context) }
+    DisposableEffect(webHost) {
+        webHost.start()
+        onDispose { webHost.stop() }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -82,27 +90,10 @@ internal fun PreviewScreen(onBack: () -> Unit) {
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    val selected = selection.surface
-                    if (selected is WebSurface) {
-                        // The same WebView the session drives: the preview shows real snapshot
-                        // data and the command buttons, not a second, mock copy of the page.
-                        AndroidView(factory = { selected.webView }, modifier = Modifier.fillMaxSize())
-                    } else {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Text(
-                                stringResource(R.string.preview_frame, frame.width, frame.height, frame.densityDpi),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                stringResource(R.string.preview_note),
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                    }
+                    // The preview owns its WebView; reparenting the surface's WebView here would
+                    // leave no host for it after this screen closes. It receives live phone-side
+                    // state through the same JSON contract, with a no-op command sink.
+                    AndroidView(factory = { webHost.webView }, modifier = Modifier.fillMaxSize())
                 }
             }
 
