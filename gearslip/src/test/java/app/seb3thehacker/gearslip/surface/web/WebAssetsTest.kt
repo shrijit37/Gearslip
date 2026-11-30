@@ -1,0 +1,39 @@
+package app.seb3thehacker.gearslip.surface.web
+
+import app.seb3thehacker.gearslip.surface.api.WebUiContract
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+
+/** Keeps the bundled demo pages in step with the JSON contract they speak. */
+class WebAssetsTest {
+
+    private val assets = File("src/main/assets/web")
+
+    @Test fun `the bundled page has its script and stylesheet`() {
+        assertTrue(assets.resolve("index.html").isFile)
+        assertTrue(assets.resolve("app.js").isFile)
+        assertTrue(assets.resolve("style.css").isFile)
+    }
+
+    @Test fun `every demo button sends a command the core accepts`() {
+        val html = assets.resolve("index.html").readText()
+        val commands = Regex("""data-command="([a-zA-Z]+)"""").findAll(html).map { it.groupValues[1] }.toSet()
+        assertTrue("demo page has no command buttons", commands.isNotEmpty())
+        commands.forEach { name ->
+            val envelope = when (name) {
+                "setAudioTransport" -> """{"name":"$name","pipe":true}"""
+                "requestFocus" -> """{"name":"$name","projected":true}"""
+                "sendKey" -> """{"name":"$name","keyCode":85,"down":true,"longPress":false}"""
+                else -> """{"name":"$name"}"""
+            }
+            assertTrue("$name is not in the web contract", WebUiContract.decodeCommand(envelope) != null)
+        }
+    }
+
+    @Test fun `the page receives state as a JSON envelope`() {
+        val js = assets.resolve("app.js").readText()
+        assertTrue("page does not install the state callback", js.contains("window.gearslipOnState"))
+        assertTrue("page does not submit commands", js.contains("GearslipBridge.submitCommand"))
+    }
+}

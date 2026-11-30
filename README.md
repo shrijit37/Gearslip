@@ -9,9 +9,12 @@ channels, and a host for templated car apps.
 
 The video channel currently sends a placeholder test-card frame — colour bars with a marker that
 advances each second — so the car sees a live, unmistakably ours picture while the session and
-framing are exercised. **No headunit UI is bundled.** The core is UI-agnostic: a head-unit renderer
-is a plug-in surface that receives session state and input through a small contract, so adding one
-never changes the protocol. See [docs/HEADUNIT_SURFACES.md](docs/HEADUNIT_SURFACES.md).
+framing are exercised. **No headunit UI is drawn on the car yet.** The core is UI-agnostic: a
+head-unit renderer is a plug-in surface that receives session state and input through a small
+contract, so adding one never changes the protocol. A bundled HTML/CSS/JS demo surface is installed
+for the phone's renderer preview; it exercises the live state and command link but declares no
+frame capability, so it does not change what the car sees. See
+[docs/HEADUNIT_SURFACES.md](docs/HEADUNIT_SURFACES.md).
 
 > [!IMPORTANT]
 > This is an independent implementation of the protocol, not affiliated with Google. The
@@ -35,7 +38,9 @@ never changes the protocol. See [docs/HEADUNIT_SURFACES.md](docs/HEADUNIT_SURFAC
 - **Video.** A placeholder test-card frame, as described above. There is no map, player, dock, or
   other screen drawing in this build.
 
-The phone app is still there for setup, certificates, logs, settings and updates.
+The phone app is still there for setup, certificates, logs, settings and updates. Its renderer
+preview also shows the bundled HTML/CSS/JS demo pages with the session's real snapshot and command
+buttons.
 
 ## Architecture and roadmap
 
@@ -44,10 +49,11 @@ connection, the frame clock and input; a renderer implements a small contract an
 state through read-only flows. That keeps UI work away from the safety-critical connection and
 updater, and lets a renderer be Compose, a canvas, a WebView, or another process.
 
-The contract that exists today is in [docs/HEADUNIT_SURFACES.md](docs/HEADUNIT_SURFACES.md). No
-renderer is installed in this build, so a session shows the placeholder test card. The design
-target is in [docs/PLUGIN_ARCHITECTURE.md](docs/PLUGIN_ARCHITECTURE.md), and the audit and phased
-migration plan are in [docs/PLUGIN_MIGRATION.md](docs/PLUGIN_MIGRATION.md).
+The contract that exists today is in [docs/HEADUNIT_SURFACES.md](docs/HEADUNIT_SURFACES.md). The
+installed WebView demo establishes the state/command link but draws no car frames, so a session
+still shows the placeholder test card. The design target is in
+[docs/PLUGIN_ARCHITECTURE.md](docs/PLUGIN_ARCHITECTURE.md), and the audit and phased migration plan
+are in [docs/PLUGIN_MIGRATION.md](docs/PLUGIN_MIGRATION.md).
 
 ## Install
 

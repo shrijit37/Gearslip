@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gearslip UI core link</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Gearslip</h1>
+    <span class="badge">HTML/CSS/JS demo</span>
+    <span id="session-info" class="meta">waiting for a session</span>
+  </header>
+
+  <nav>
+    <button class="tab active" data-page="status">Status</button>
+    <button class="tab" data-page="media">Media</button>
+    <button class="tab" data-page="vehicle">Vehicle</button>
+    <button class="tab" data-page="controls">Controls</button>
+  </nav>
+
+  <main>
+    <section id="status" class="page active">
+      <h2>Session</h2>
+      <dl>
+        <dt>Phase</dt><dd id="phase">—</dd>
+        <dt>Stuck on</dt><dd id="stuck">—</dd>
+        <dt>Frame</dt><dd id="frame">—</dd>
+        <dt>Crop</dt><dd id="insets">—</dd>
+        <dt>Night</dt><dd id="night">—</dd>
+      </dl>
+    </section>
+
+    <section id="media" class="page">
+      <h2>Media</h2>
+      <p id="track" class="hero">Nothing playing</p>
+      <p id="media-detail" class="muted">—</p>
+      <dl>
+        <dt>State</dt><dd id="media-state">—</dd>
+        <dt>Position</dt><dd id="media-position">—</dd>
+        <dt>Queue</dt><dd id="media-queue">—</dd>
+      </dl>
+      <div class="row">
+        <button data-command="sendKey" data-key="85">Play / pause</button>
+        <button data-command="sendKey" data-key="87">Next</button>
+        <button data-command="sendKey" data-key="88">Previous</button>
+      </div>
+    </section>
+
+    <section id="vehicle" class="page">
+      <h2>Vehicle</h2>
+      <p id="vehicle-name" class="hero">Unknown car</p>
+      <dl>
+        <dt>Speed</dt><dd id="speed">—</dd>
+        <dt>Fuel</dt><dd id="fuel">—</dd>
+        <dt>Range</dt><dd id="range">—</dd>
+        <dt>Compass</dt><dd id="compass">—</dd>
+        <dt>Location</dt><dd id="location">—</dd>
+      </dl>
+    </section>
+
+    <section id="controls" class="page">
+      <h2>Commands</h2>
+      <p class="muted">Every button goes through the core's validated command sink.</p>
+      <div class="row">
+        <button data-command="setAudioTransport" data-pipe="true">Audio → car</button>
+        <button data-command="setAudioTransport" data-pipe="false">Audio → phone</button>
+      </div>
+      <div class="row">
+        <button data-command="requestFocus" data-projected="true">Focus projected</button>
+        <button data-command="requestFocus" data-projected="false">Focus lost</button>
+      </div>
+      <div class="row">
+        <button data-command="syncFrame">Request keyframe</button>
+        <button data-command="exitToCar">Exit to car</button>
+      </div>
+      <h3>Input from the car</h3>
+      <pre id="input-log">No touch, key or rotate events yet.</pre>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

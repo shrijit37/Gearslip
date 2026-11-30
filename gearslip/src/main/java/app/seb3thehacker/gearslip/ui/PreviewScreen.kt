@@ -26,12 +26,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.seb3thehacker.gearslip.R
 import app.seb3thehacker.gearslip.SessionStatus
 import app.seb3thehacker.gearslip.car.CarEnvironment
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
+import app.seb3thehacker.gearslip.surface.web.WebSurface
 
 /**
  * A read-only look at what the session would render, opened from Home.
@@ -80,19 +82,26 @@ internal fun PreviewScreen(onBack: () -> Unit) {
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.preview_frame, frame.width, frame.height, frame.densityDpi),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stringResource(R.string.preview_note),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                    val selected = selection.surface
+                    if (selected is WebSurface) {
+                        // The same WebView the session drives: the preview shows real snapshot
+                        // data and the command buttons, not a second, mock copy of the page.
+                        AndroidView(factory = { selected.webView }, modifier = Modifier.fillMaxSize())
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                stringResource(R.string.preview_frame, frame.width, frame.height, frame.densityDpi),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                stringResource(R.string.preview_note),
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
             }

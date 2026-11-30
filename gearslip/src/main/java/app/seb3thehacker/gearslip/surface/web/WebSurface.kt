@@ -1,0 +1,68 @@
+package app.seb3thehacker.gearslip.surface.web
+
+import android.content.Context
+import android.webkit.WebView
+import app.seb3thehacker.gearslip.protocol.TouchPoint
+import app.seb3thehacker.gearslip.surface.FrameSource
+import app.seb3thehacker.gearslip.surface.HeadunitSurface
+import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
+import app.seb3thehacker.gearslip.surface.SurfaceCapability
+import app.seb3thehacker.gearslip.surface.SurfaceContext
+import app.seb3thehacker.gearslip.surface.VideoSpec
+import app.seb3thehacker.gearslip.surface.api.KeyMap
+
+/**
+ * The first in-process HTML/CSS/JS head-unit surface.
+ *
+ * P1 establishes the stable core ↔ page link: the page renders [SurfaceContext.snapshot] and sends
+ * commands through the session's validated sink. It deliberately declares no frame capability, so
+ * the car keeps receiving the placeholder H.264 while the bridge and demo pages are proven on the
+ * phone's renderer preview. Adding a frame source is the next phase, not part of this link.
+ */
+class WebSurface(context: Context) : HeadunitSurface {
+    override val id: String = "web-demo"
+    override val capabilities: Set<SurfaceCapability> =
+        setOf(SurfaceCapability.TOUCH, SurfaceCapability.KEYS)
+
+    /** The same WebView is embedded in the phone preview, so a driver can see the live link. */
+    val webView: WebView get() = bridge.webView
+
+    private val bridge = WebBridge(context)
+    private var generation: Long = 0L
+
+    override fun attach(context: SurfaceContext, spec: VideoSpec): FrameSource? {
+        generation = HeadunitSurfaces.generation()
+        bridge.setContext(context)
+        bridge.attach(context, generation)
+        return null
+    }
+
+    override fun detach() {
+        bridge.detach()
+        bridge.setContext(null)
+    }
+
+    override fun onFocus(projected: Boolean) {
+        bridge.input("""{"type":"focus","projected":$projected}""")
+    }
+
+    override fun onTouch(action: Int, actionIndex: Int, points: List<TouchPoint>) {
+        val encoded = points.joinToString(prefix = "[", postfix = "]") {
+            """{"id":${it.id},"x":${it.x},"y":${it.y}}"""
+        }
+        bridge.input("""{"type":"touch","action":$action,"actionIndex":$actionIndex,"points":$encoded}""")
+    }
+
+    override fun onKey(keyCode: Int, down: Boolean, longPress: Boolean): Boolean {
+        bridge.input("""{"type":"key","keyCode":$keyCode,"down":$down,"longPress":$longPress}""")
+        // P1 does not consume keys: the core keeps its media/call policy until a page proves a
+        // key map. A trusted renderer can claim keys later without changing this bridge.
+        return false
+    }
+
+    override fun onRotate(delta: Int) {
+        bridge.input("""{"type":"rotate","delta":$delta}""")
+    }
+
+    override fun keyMap(): KeyMap? = bridge.declaredKeyMap
+}
