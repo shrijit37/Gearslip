@@ -37,4 +37,14 @@ class WebAssetsTest {
         assertTrue("page does not submit commands", js.contains("GearslipBridge.submitCommand"))
         assertTrue("page does not complete the version handshake", js.contains("GearslipBridge.reportVersion"))
     }
+
+    @Test fun `the bridge pins navigation to the bundled page`() {
+        val source = File("src/main/java/app/seb3thehacker/gearslip/surface/web/WebBridge.kt").readText()
+        assertTrue("no WebView navigation guard", source.contains("shouldOverrideUrlLoading"))
+        assertTrue("navigation is not pinned to the bundled page", source.contains(PAGE_URL))
+    }
+
+    private companion object {
+        const val PAGE_URL = "file:///android_asset/web/index.html"
+    }
 }

@@ -4,7 +4,9 @@ import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import app.seb3thehacker.gearslip.GearslipLog
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.api.KeyMap
@@ -29,8 +31,33 @@ internal class WebBridge(context: android.content.Context) {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true
         setBackgroundColor(Color.BLACK)
+        // Android injects bound JS interfaces into every document a WebView loads. Pin navigation
+        // to the bundled page so a future link or redirect cannot hand command access to another
+        // document, and force a fresh handshake whenever the page is reloaded.
+        webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                val blocked = url != PAGE_URL
+                if (blocked) GearslipLog.w("web-ui: blocked navigation to $url")
+                return blocked
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                if (url != PAGE_URL) return
+                acceptedGeneration = -1L
+                latestState = null
+                val generation = sessionGeneration
+                if (generation >= 0L) {
+                    callPage("gearslipOnSession", """{"generation":$generation,"version":${WebUiContract.VERSION}}""")
+                }
+            }
+        }
         addJavascriptInterface(JsApi(), "GearslipBridge")
-        loadUrl("file:///android_asset/web/index.html")
+        loadUrl(PAGE_URL)
+    }
+
+    private companion object {
+        const val PAGE_URL = "file:///android_asset/web/index.html"
     }
 
     private val main = Handler(Looper.getMainLooper())
