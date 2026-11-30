@@ -131,9 +131,9 @@ gaps.
 | Frame path | Virtual display → Presentation → compose → encode | YUV → encoder for the placeholder; plug-in chooses for real frames | WebView/composite → copy → encode |
 | UI iteration | Recompile the whole app | Replace one plug-in module | Web assets only |
 | Car compatibility risk | UI work could disturb the session | Very low; car sees only AAP + H.264 | Very low if the plug-in honors the contract |
-| Stability risk | UI bug = session bug | Plug-in bug can still kill the session until failure isolation lands | Same, plus bridge bugs |
+| Stability risk | UI bug = session bug | Plug-in failures are isolated and fall back to the placeholder | Same, plus bridge bugs |
 | Testability | Instrumentation-heavy | Pure-JVM decision and routing tests | Needs WebView instrumentation for pixels |
-| Product readiness | Had a full car UI | No renderer is wired | Proposal only |
+| Product readiness | Had a full car UI | WebView link and preview wired; no renderer draws to the car yet | Proposal only |
 
 The architecture buys isolation and freedom of renderer choice, not free performance. A real
 plug-in has to produce frames on deadline; the H.264 path, not the plug-in framework, sets that

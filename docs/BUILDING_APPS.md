@@ -124,10 +124,10 @@ Six describe a map underneath with chrome over the top; drawing them is the rend
 `RoutePreviewNavigationTemplate`, `PlaceListMapTemplate`.
 
 `SearchTemplate` and `SignInTemplate` need text. A renderer that supports text input supplies its
-own car keyboard and feeds the result back through the template's listener. No renderer is installed
-in the headless build, so Gearslip accepts and classifies the sixteen templates listed above but
-draws none of them, and text templates cannot be driven yet; see
-[PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
+own car keyboard and feeds the result back through the template's listener. The installed WebView
+renderer observes live state on the phone preview but declares no frame or pixel capability, so
+Gearslip accepts and classifies the sixteen templates listed above but draws none of them, and text
+templates cannot be driven yet; see [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
 
 ### Content limits
 
@@ -194,9 +194,10 @@ orientation, and always sets `UI_MODE_TYPE_CAR`.
 ## Media apps
 
 A head-unit renderer draws the media UI — browsing, artwork, lyrics and transport controls — from
-the media-session state Gearslip carries. No renderer is installed in the headless build, so
-Gearslip reads media sessions, notifications and metadata but draws no media screen. The car-facing
-behaviour described in the sections below applies only once a renderer is installed.
+the media-session state Gearslip carries. The installed WebView renderer shows live media state on
+the phone preview but declares no frame capability, so Gearslip reads media sessions, notifications
+and metadata but draws no car media screen. The car-facing behaviour described below applies only
+once a renderer draws to the car.
 
 Gearslip lists a media app when it exports a `MediaBrowserService` **and** declares the Android
 Auto meta-data. Both halves are required, because the service alone also appears on phone-only
@@ -225,9 +226,10 @@ can start it playing on connection.
 
 ## Messaging apps
 
-No renderer is installed in the headless build, so Gearslip reads messaging notifications but
-shows no conversations, pop-up cards, Mark read button or dashboard. Once a renderer is installed,
-Gearslip shows conversations from the notifications your app already posts, as Android Auto does.
+The installed WebView renderer observes messaging state on the phone preview but declares no frame
+capability, so Gearslip reads messaging notifications but shows no car conversations, pop-up cards,
+Mark read button or dashboard. Once a renderer draws to the car, Gearslip shows conversations from
+the notifications your app already posts, as Android Auto does.
 Your app needs no car screen of its own.
 
 Gearslip lists a messaging app when its car descriptor declares notifications:
