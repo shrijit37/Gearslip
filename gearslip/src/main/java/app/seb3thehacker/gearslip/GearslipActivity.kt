@@ -50,6 +50,8 @@ class GearslipActivity : ComponentActivity() {
     private var wirelessSocket: java.net.Socket? = null
     private var runner: GearslipRunner? = null
     private var worker: Thread? = null
+    /** The WebView we installed, if any; disposed only when this activity is truly going away. */
+    private var webSurface: WebSurface? = null
 
     /** Media audio needs the microphone permission (a platform rule for playback capture) first. */
     private val audioPermission = registerForActivityResult(
@@ -119,7 +121,12 @@ class GearslipActivity : ComponentActivity() {
         // installSurfaceIfAbsent never clobbers a renderer registered earlier in app init, and
         // isEmpty() avoids even constructing (and leaking) a WebView that would be refused.
         if (HeadunitSurfaces.isEmpty()) {
-            HeadunitSurfaces.installSurfaceIfAbsent(WebSurface(applicationContext), SurfaceTrust.TRUSTED)
+            val surface = WebSurface(applicationContext)
+            if (HeadunitSurfaces.installSurfaceIfAbsent(surface, SurfaceTrust.TRUSTED)) {
+                webSurface = surface
+            } else {
+                surface.dispose()
+            }
         }
         // Location, calendar, the phone/contacts group, and the microphone are asked for one at
         // a time by PermissionsSetupScreen instead of here, each only after the driver taps
@@ -237,6 +244,10 @@ class GearslipActivity : ComponentActivity() {
         CarAudio.onConsentRequested = null
         CarAudio.release()
         closeAccessory()
+        val retired = webSurface
+        if (retired != null && HeadunitSurfaces.current === retired) HeadunitSurfaces.clear()
+        retired?.dispose()
+        webSurface = null
         CarServices.shutdown()
         CarEnvironment.stop()
         GearslipLog.flush()

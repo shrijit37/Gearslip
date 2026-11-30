@@ -89,4 +89,14 @@ class WebUiContractTest {
         assertTrue(WebUiContract.accepts(WebUiContract.VERSION))
         assertFalse(WebUiContract.accepts(WebUiContract.VERSION + 1))
     }
+
+    @Test fun `handshake and privileged calls carry the nonce`() {
+        assertEquals(
+            WebUiContract.VERSION to "secret",
+            WebUiContract.decodeHandshake("""{"version":1,"nonce":"secret"}"""),
+        )
+        assertEquals("secret", WebUiContract.nonce("""{"name":"syncFrame","nonce":"secret"}"""))
+        assertNull(WebUiContract.nonce("""{"name":"syncFrame"}"""))
+        assertNull(WebUiContract.decodeHandshake("not json"))
+    }
 }

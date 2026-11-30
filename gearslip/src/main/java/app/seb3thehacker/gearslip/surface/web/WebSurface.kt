@@ -66,4 +66,7 @@ class WebSurface(context: Context) : HeadunitSurface {
     }
 
     override fun keyMap(): KeyMap? = bridge.declaredKeyMap
+
+    /** Retire the WebView when this surface is removed from the registry. */
+    fun dispose() = bridge.dispose()
 }

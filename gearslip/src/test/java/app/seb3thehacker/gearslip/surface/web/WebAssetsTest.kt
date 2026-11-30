@@ -36,6 +36,7 @@ class WebAssetsTest {
         assertTrue("page does not install the state callback", js.contains("window.gearslipOnState"))
         assertTrue("page does not submit commands", js.contains("GearslipBridge.submitCommand"))
         assertTrue("page does not complete the version handshake", js.contains("GearslipBridge.reportVersion"))
+        assertTrue("commands do not carry the session nonce", js.contains("nonce: nonce"))
     }
 
     @Test fun `the bridge pins navigation to the bundled page`() {

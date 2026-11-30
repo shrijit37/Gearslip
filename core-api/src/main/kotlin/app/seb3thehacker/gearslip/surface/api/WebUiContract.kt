@@ -31,6 +31,14 @@ object WebUiContract {
         val snapshot: SurfaceSnapshot = SurfaceSnapshot(),
     )
 
+    /** JS → core: the page echoes the per-attach nonce with the version it reports. */
+    @Serializable
+    data class HandshakeEnvelope(val version: Int = 0, val nonce: String = "")
+
+    /** JS → core: every privileged call carries this nonce. */
+    @Serializable
+    data class NonceEnvelope(val nonce: String? = null)
+
     /** JS → core: one command per message. Missing required fields are rejected, not guessed. */
     @Serializable
     data class CommandEnvelope(
@@ -93,4 +101,15 @@ object WebUiContract {
 
     /** Version check for a page handshake; a mismatched page is never given live state. */
     fun accepts(version: Int): Boolean = version == VERSION
+
+    /** Parse a handshake reply. The nonce must still be checked against the live session. */
+    fun decodeHandshake(text: String): Pair<Int, String>? = runCatching {
+        val message = json.decodeFromString(HandshakeEnvelope.serializer(), text)
+        message.version to message.nonce
+    }.getOrNull()
+
+    /** Extract the nonce from any page message; null means the call is unauthenticated. */
+    fun nonce(text: String): String? = runCatching {
+        json.decodeFromString(NonceEnvelope.serializer(), text).nonce
+    }.getOrNull()
 }

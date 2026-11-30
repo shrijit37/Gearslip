@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import app.seb3thehacker.gearslip.GearslipLog
@@ -14,9 +15,12 @@ import app.seb3thehacker.gearslip.surface.api.WebUiContract
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.io.ByteArrayInputStream
+import java.util.UUID
 
 /**
  * Native half of the HTML/CSS/JS renderer bridge.
@@ -42,6 +46,18 @@ internal class WebBridge(context: android.content.Context) {
                 return blocked
             }
 
+            /** Covers subresources and POST navigations, which the URL callback does not see. */
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                val url = request.url.toString()
+                if (!url.startsWith("file:///android_asset/web/")) {
+                    GearslipLog.w("web-ui: blocked subresource $url")
+                    return WebResourceResponse(
+                        "text/plain", "UTF-8", 403, "Forbidden", emptyMap(), ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
+                return null
+            }
+
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url != PAGE_URL) return
                 acceptedGeneration = -1L
@@ -50,7 +66,10 @@ internal class WebBridge(context: android.content.Context) {
                 // snapshot already encoded for this session instead of waiting for a change.
                 val generation = sessionGeneration
                 if (generation >= 0L) {
-                    callPage("gearslipOnSession", """{"generation":$generation,"version":${WebUiContract.VERSION}}""")
+                    callPage(
+                        "gearslipOnSession",
+                        """{"generation":$generation,"version":${WebUiContract.VERSION},"nonce":"$nonce"}""",
+                    )
                 }
             }
         }
@@ -68,8 +87,11 @@ internal class WebBridge(context: android.content.Context) {
 
     /** The session this bridge is currently serving; -1 means no live session. */
     @Volatile private var sessionGeneration: Long = -1L
-    /** Set only after the page reports a compatible contract version for that generation. */
+    /** Set only after the page reports a compatible contract version and this session's nonce. */
     @Volatile private var acceptedGeneration: Long = -1L
+    /** A fresh secret per attach; every privileged page call must echo it. */
+    @Volatile private var nonce: String = ""
+    @Volatile private var disposed: Boolean = false
     /** Most recent encoded state, replayed once when a compatible page finishes its handshake. */
     @Volatile private var latestState: String? = null
 
@@ -82,6 +104,7 @@ internal class WebBridge(context: android.content.Context) {
         collector?.cancel()
         sessionGeneration = generation
         acceptedGeneration = -1L
+        nonce = UUID.randomUUID().toString()
         latestState = null
         declaredKeyMap = null
         collector = scope.launch {
@@ -91,8 +114,11 @@ internal class WebBridge(context: android.content.Context) {
                 if (acceptedGeneration == generation) callPage("gearslipOnState", json)
             }
         }
-        // The page must report its version back before any live state is delivered.
-        callPage("gearslipOnSession", """{"generation":$generation,"version":${WebUiContract.VERSION}}""")
+        // The page must report its version and nonce back before live state is delivered.
+        callPage(
+            "gearslipOnSession",
+            """{"generation":$generation,"version":${WebUiContract.VERSION},"nonce":"$nonce"}""",
+        )
     }
 
     /** Stop publishing; keep the WebView so the phone preview still shows the last state. */
@@ -101,17 +127,31 @@ internal class WebBridge(context: android.content.Context) {
         collector = null
         sessionGeneration = -1L
         acceptedGeneration = -1L
+        nonce = ""
         latestState = null
         declaredKeyMap = null
     }
 
+    /** Release the WebView and bridge scope when this surface is truly retired, not per session. */
+    fun dispose() {
+        if (disposed) return
+        disposed = true
+        detach()
+        scope.cancel()
+        main.removeCallbacksAndMessages(null)
+        webView.destroy()
+    }
+
     private fun isAccepted(): Boolean =
-        sessionGeneration >= 0 && acceptedGeneration == sessionGeneration
+        !disposed && sessionGeneration >= 0 && acceptedGeneration == sessionGeneration
+
+    private fun hasNonce(json: String): Boolean = nonce.isNotEmpty() && WebUiContract.nonce(json) == nonce
 
     /** Forward input decoded from the car to the page, in negotiated frame coordinates. */
     fun input(json: String) = callPage("gearslipOnInput", json)
 
     private fun callPage(function: String, json: String) {
+        if (disposed) return
         val script = "window.$function && $function(${jsString(json)})"
         main.post { runCatching { webView.evaluateJavascript(script, null) } }
     }
@@ -130,27 +170,35 @@ internal class WebBridge(context: android.content.Context) {
     }
 
     private inner class JsApi {
-        /** The page's first call: no state and no commands until it reports a matching version. */
+        /** The page's first call: no state and no commands until it echoes version and nonce. */
         @JavascriptInterface
-        fun reportVersion(version: Int) {
+        fun reportVersion(json: String) {
             val generation = sessionGeneration
             if (generation < 0L) {
                 GearslipLog.w("web-ui: version reported outside a session")
                 return
             }
-            if (!WebUiContract.accepts(version)) {
-                acceptedGeneration = -1L
-                GearslipLog.w("web-ui: refused page contract v$version; expected v${WebUiContract.VERSION}")
-                return
+            val handshake = WebUiContract.decodeHandshake(json)
+            when {
+                handshake == null || !WebUiContract.accepts(handshake.first) -> {
+                    acceptedGeneration = -1L
+                    GearslipLog.w("web-ui: refused page contract; expected v${WebUiContract.VERSION}")
+                }
+                handshake.second != nonce -> {
+                    acceptedGeneration = -1L
+                    GearslipLog.w("web-ui: refused handshake with a stale nonce")
+                }
+                else -> {
+                    acceptedGeneration = generation
+                    // Replay the snapshot encoded before the handshake landed.
+                    latestState?.let { callPage("gearslipOnState", it) }
+                }
             }
-            acceptedGeneration = generation
-            // Replay the snapshot the collector may have encoded before the handshake landed.
-            latestState?.let { callPage("gearslipOnState", it) }
         }
 
         @JavascriptInterface
         fun submitCommand(json: String) {
-            if (!isAccepted()) {
+            if (!isAccepted() || !hasNonce(json)) {
                 GearslipLog.w("web-ui: refused command before a valid handshake")
                 return
             }
@@ -165,7 +213,7 @@ internal class WebBridge(context: android.content.Context) {
 
         @JavascriptInterface
         fun declareKeyMap(json: String) {
-            if (!isAccepted()) {
+            if (!isAccepted() || !hasNonce(json)) {
                 GearslipLog.w("web-ui: refused key map before a valid handshake")
                 return
             }

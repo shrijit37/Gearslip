@@ -2,6 +2,7 @@
   'use strict';
 
   var state = null;
+  var nonce = '';
   var lastInput = 'No touch, key or rotate events yet.';
   var $ = function (id) { return document.getElementById(id); };
 
@@ -25,7 +26,9 @@
     set('stuck', session.stuckOn || 'no');
     set('frame', frame.width ? frame.width + 'x' + frame.height + ' @ ' + frame.frameRate +
       'fps, ' + frame.densityDpi + 'dpi' + (frame.wireless ? ' (wireless)' : '') : '—');
-    set('insets', insets.top + '/' + insets.bottom + '/' + insets.left + '/' + insets.right);
+    set('insets', typeof insets.top === 'number'
+      ? insets.top + '/' + insets.bottom + '/' + insets.left + '/' + insets.right
+      : '—');
     set('night', s.night ? 'yes' : 'no');
 
     set('track', media.title || (media.source ? 'Track unknown' : 'Nothing playing'));
@@ -44,7 +47,7 @@
   }
 
   function command(name, fields) {
-    var message = Object.assign({ name: name }, fields || {});
+    var message = Object.assign({ name: name, nonce: nonce }, fields || {});
     if (window.GearslipBridge) {
       window.GearslipBridge.submitCommand(JSON.stringify(message));
     }
@@ -53,9 +56,10 @@
   window.gearslipOnSession = function (json) {
     var info = JSON.parse(json);
     $('session-info').textContent = 'contract v' + info.version + ' · generation ' + info.generation;
-    // The native bridge withholds live state until it sees this version back.
+    // The native bridge withholds live state and commands until the page echoes both.
+    nonce = info.nonce || '';
     if (window.GearslipBridge && typeof info.version === 'number') {
-      window.GearslipBridge.reportVersion(info.version);
+      window.GearslipBridge.reportVersion(JSON.stringify({ version: info.version, nonce: nonce }));
     }
   };
 
