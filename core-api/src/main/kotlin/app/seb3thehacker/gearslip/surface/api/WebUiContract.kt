@@ -2,6 +2,8 @@ package app.seb3thehacker.gearslip.surface.api
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 
 /**
  * The JSON wire format between the protocol core and an HTML/CSS/JS head-unit surface.
@@ -113,4 +115,13 @@ object WebUiContract {
     fun nonce(text: String): String? = runCatching {
         json.decodeFromString(NonceEnvelope.serializer(), text).nonce
     }.getOrNull()
+
+    /** Compare secrets in constant time: this nonce is the only guard on car commands. */
+    fun noncesEqual(supplied: String?, expected: String): Boolean {
+        if (supplied == null || expected.isEmpty()) return false
+        return MessageDigest.isEqual(
+            supplied.toByteArray(StandardCharsets.UTF_8),
+            expected.toByteArray(StandardCharsets.UTF_8),
+        )
+    }
 }

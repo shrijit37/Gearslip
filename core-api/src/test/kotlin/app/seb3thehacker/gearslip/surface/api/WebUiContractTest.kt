@@ -98,5 +98,9 @@ class WebUiContractTest {
         assertEquals("secret", WebUiContract.nonce("""{"name":"syncFrame","nonce":"secret"}"""))
         assertNull(WebUiContract.nonce("""{"name":"syncFrame"}"""))
         assertNull(WebUiContract.decodeHandshake("not json"))
+        assertTrue(WebUiContract.noncesEqual("secret", "secret"))
+        assertFalse(WebUiContract.noncesEqual("secret", "secrex"))
+        assertFalse(WebUiContract.noncesEqual(null, "secret"))
+        assertFalse(WebUiContract.noncesEqual("secret", ""))
     }
 }

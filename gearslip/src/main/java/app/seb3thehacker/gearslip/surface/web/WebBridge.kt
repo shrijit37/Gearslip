@@ -161,7 +161,7 @@ internal class WebBridge(context: android.content.Context) {
     /** Authorize one page call and capture its sink in the same critical section. */
     private fun authorize(json: String): SurfaceContext? = synchronized(authority) {
         if (disposed || sessionGeneration < 0 || acceptedGeneration != sessionGeneration ||
-            nonce.isEmpty() || WebUiContract.nonce(json) != nonce
+            !WebUiContract.noncesEqual(WebUiContract.nonce(json), nonce)
         ) {
             null
         } else {
@@ -205,7 +205,7 @@ internal class WebBridge(context: android.content.Context) {
                 val generation = sessionGeneration
                 if (generation < 0L) {
                     null
-                } else if (handshake.second != nonce) {
+                } else if (!WebUiContract.noncesEqual(handshake.second, nonce)) {
                     acceptedGeneration = -1L
                     GearslipLog.w("web-ui: refused handshake with a stale nonce")
                     null
