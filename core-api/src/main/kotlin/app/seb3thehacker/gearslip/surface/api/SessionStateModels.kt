@@ -1,5 +1,7 @@
 package app.seb3thehacker.gearslip.surface.api
 
+import kotlinx.serialization.Serializable
+
 /**
  * Pure session snapshots for every screen the head unit can show.
  *
@@ -10,9 +12,11 @@ package app.seb3thehacker.gearslip.surface.api
  */
 
 /** Playback state of the external media app that is currently connected. */
+@Serializable
 enum class MediaPlaybackState { STOPPED, PLAYING, PAUSED, BUFFERING }
 
 /** What a renderer needs to draw the media screen. */
+@Serializable
 data class MediaSnapshot(
     val source: String = "",
     val title: String = "",
@@ -32,6 +36,7 @@ data class MediaSnapshot(
 )
 
 /** One playable row of the media queue. */
+@Serializable
 data class TrackSnapshot(
     val id: String,
     val title: String,
@@ -43,12 +48,15 @@ data class TrackSnapshot(
 )
 
 /** Call state as the car's phone page shows it. */
+@Serializable
 enum class CallState { NONE, INCOMING, ACTIVE, MUTED }
 
 /** A caller, reduced to display strings. */
+@Serializable
 data class CallerSnapshot(val name: String = "", val number: String = "")
 
 /** The single current call, or null when the phone is idle. */
+@Serializable
 data class CallSnapshot(
     val state: CallState,
     val caller: CallerSnapshot = CallerSnapshot(),
@@ -56,9 +64,11 @@ data class CallSnapshot(
 )
 
 /** One line of a messaging conversation, oldest first. */
+@Serializable
 data class ChatLineSnapshot(val sender: String?, val text: String, val at: Long)
 
 /** A notification as the car's message centre shows it, with no PendingIntent or Bitmap. */
+@Serializable
 data class NotificationSnapshot(
     val key: String,
     val id: Long,
@@ -78,6 +88,7 @@ data class NotificationSnapshot(
 )
 
 /** The notification centre: a short history, the popup on screen and the unread count. */
+@Serializable
 data class NotificationCenterSnapshot(
     val history: List<NotificationSnapshot> = emptyList(),
     val popup: NotificationSnapshot? = null,
@@ -86,6 +97,7 @@ data class NotificationCenterSnapshot(
 )
 
 /** The next turn from a phone map app, with a plain maneuver code instead of Android constants. */
+@Serializable
 data class NavigationTurnSnapshot(
     val key: String,
     val packageName: String,
@@ -97,6 +109,7 @@ data class NavigationTurnSnapshot(
 )
 
 /** One raw sensor row from the Vehicle data screen. */
+@Serializable
 data class SensorReadingSnapshot(
     val typeId: Int,
     val typeName: String,
@@ -105,6 +118,7 @@ data class SensorReadingSnapshot(
 )
 
 /** A hosted car app the driver can launch, with an icon token instead of a cached Bitmap. */
+@Serializable
 data class HostedAppSnapshot(
     val packageName: String,
     val label: String,
@@ -114,6 +128,7 @@ data class HostedAppSnapshot(
 )
 
 /** A pure description of a templated screen a hosted app supplied. */
+@Serializable
 data class TemplateSnapshot(
     val appPackage: String,
     val title: String = "",
@@ -123,6 +138,7 @@ data class TemplateSnapshot(
 )
 
 /** Templates and trip state from the app currently owning the surface. */
+@Serializable
 data class HostedAppSnapshotState(
     val apps: List<HostedAppSnapshot> = emptyList(),
     val template: TemplateSnapshot? = null,
@@ -134,6 +150,7 @@ data class HostedAppSnapshotState(
 )
 
 /** An alert a hosted app asked to show. Timers and callbacks stay in the core. */
+@Serializable
 data class AlertSnapshot(
     val id: Int,
     val ownerToken: String,
@@ -143,6 +160,7 @@ data class AlertSnapshot(
 )
 
 /** The one toast on screen, plus how many are waiting behind it. */
+@Serializable
 data class ToastSnapshot(
     val text: String,
     val durationMs: Long,
@@ -151,12 +169,15 @@ data class ToastSnapshot(
 )
 
 /** An app in the car-app catalog. */
+@Serializable
 data class CatalogEntrySnapshot(val packageName: String, val label: String, val category: String)
 
 /** Whether a hosted app currently holds a surface lease, and which generation it belongs to. */
+@Serializable
 data class SurfaceLeaseSnapshot(val granted: Boolean = false, val epoch: Int = 0, val generation: Long = 0)
 
 /** The handful of settings that affect what a renderer may draw. */
+@Serializable
 data class SettingsSnapshot(
     val night: Boolean = false,
     val scale: Float = 1f,
@@ -171,6 +192,7 @@ data class SettingsSnapshot(
  * A renderer receives a new immutable value whenever any part changes; it never mutates one or
  * reaches back into the core to change state.
  */
+@Serializable
 data class SurfaceSnapshot(
     val session: SessionSnapshot = SessionSnapshot(SessionPhase.IDLE),
     val frame: FrameGeometry = FrameGeometry(0, 0, 0, 0, false),

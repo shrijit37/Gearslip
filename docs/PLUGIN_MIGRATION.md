@@ -15,7 +15,7 @@
 | Frame production | `surface/FrameSource.kt:25-37` (H.264 bytes into core-owned `FrameOutput`); one production implementation, `PlaceholderFrameSource.kt:19`, which feeds YUV straight into `MediaCodec`; tests add `FakeFrameSource` at `surface/Fixtures.kt:19` |
 | Registry | `surface/HeadunitSurfaces.kt:28-92` — one global slot, factory or instance; `install`/`installSurface`/`installSurfaceIfAbsent`/`clear`, and `select` captures surface, generation and trust |
 | Runner wiring | `GearslipRunner.kt:1300-1400, 161-195` attaches/starts a source, routes input by capability, releases on stop and EOF |
-| App wiring | `GearslipActivity.kt:29,30,119` installs the untrusted `PlaceholderSurface` at `onCreate` when no surface is registered, and selects it at 367/415 |
+| App wiring | `GearslipActivity.kt` installs the trusted bundled `WebSurface` at `onCreate` only when nothing is registered, and selects the current registration when a car connects. The page receives state and input but declares no frame capability. |
 | Hosted car apps | `host/CarAppConnection.kt` binds templated apps and lends surfaces through `attachSurface()` at `:508`; called for a trusted pixel-mode lease |
 | Session state | Process-wide `object`s: `SessionStatus`, `CarEnvironment`, `CarServices`, `CarKeys`, and internal `CarAlerts`/`CarToasts` flows |
 | Tests | 26 pure-JVM files (verified with `find gearslip/src/test -name "*.kt"`); `surface/SurfacePluginTest.kt:16-130` has eight plug-in tests, including a focused natural-EOF teardown case, and `surface/ArchitectureTest.kt` guards the core boundary; no instrumentation tests exist |
@@ -23,10 +23,12 @@
 
 ## Findings
 
-1. **Only the headless renderer is installed.** `GearslipActivity` installs `PlaceholderSurface` at
-   the composition root and selects it at lines 367 and 415. It declares no capabilities, so every
-   real session still generates the placeholder frame. A real Compose/WebView renderer is still
-   needed before the old car UI can live in a plug-in.
+1. **The installed renderer proves the core link but draws no car frames.** `GearslipActivity`
+   installs the bundled `WebSurface` at the composition root. It declares `TOUCH` and `KEYS`, drives
+   the phone's renderer preview from the live `SurfaceContext.snapshot`, and sends page commands
+   through the session's validated sink using the pure `WebUiContract` JSON format. It declares no
+   frame capability, so every car session still generates the placeholder frame. A renderer that
+   draws into `SurfaceFrameSource` is still needed before the old car UI can reach the head unit.
 
 2. **Hosted navigation apps have nowhere to draw.** `CarAppConnection.attachSurface()` (`:508`) is
    now called when an installed renderer declares `PROVIDES_PIXELS` and supplies a lease; no such
@@ -233,8 +235,11 @@ and a docs update. Do not combine phases into one large PR.
 - Implement the binder "Gearslip apps" specification in [BUILDING_APPS.md](BUILDING_APPS.md#gearslip-apps) as
   an external surface provider, with version negotiation, a permission/signing allowlist and the
   same command contract. Keep untrusted plug-ins out of the transport path.
-- Build the HTML/CSS/JS renderer as the reference plug-in: JSON state events in, JSON commands out;
-  use the old interactive mocks as design source, not as runtime code.
+- P1 landed the in-process half of this: `surface/web/WebSurface` loads a bundled, version-pinned
+  page, pushes real `SurfaceSnapshot` values as JSON and parses page commands back into
+  `SurfaceCommand`. The remaining work is a frame source for the car, hosted-app surface drawing,
+  and the external plug-in boundary described below; use the old interactive mocks as design source,
+  not as runtime code.
 - Measure frame pacing, touch latency and memory with this renderer before treating it as shippable.
 - **Exit:** an external plug-in and a WebView plug-in both render and take input with no core changes.
 
@@ -264,14 +269,14 @@ silently dropped; each names the work that is actually blocking it.
   must keep one application id, signing key and monotonic version code in the app module and update
   every CI task path in the same change. That coordinated build/CI window is still unscheduled;
   individual extractions that do not move the app identity or CI paths continue as separate PRs.
-- **External plug-ins and WebView renderer (Phase 5).** The binder wire format in
-  [BUILDING_APPS.md](BUILDING_APPS.md#gearslip-apps) is specified, but implementation is blocked on
-  one security decision: which external callers may receive the redacted snapshot and submit
-  commands, and what signing digest/package allowlist proves that identity. No external caller is
-  trusted today; the registry only promotes compile-time surfaces that the app explicitly installs
-  as trusted. Until the allowlist is decided, an external binder provider must stay untrusted and
-  cannot be given command access. The WebView reference renderer is blocked on the same decision
-  because it is the first consumer of that external surface contract.
+- **External plug-ins and WebView renderer (Phase 5).** The in-process WebView link is live (P1),
+  but the binder wire format in [BUILDING_APPS.md](BUILDING_APPS.md#gearslip-apps) is still specified
+  only, blocked on one security decision: which external callers may receive the redacted snapshot
+  and submit commands, and what signing digest/package allowlist proves that identity. No external
+  caller is trusted today; the registry promotes only compile-time surfaces the app explicitly
+  installs as trusted. Until the allowlist is decided, an external binder provider must stay
+  untrusted and cannot be given command access. The WebView renderer drawing to the car is blocked
+  on the frame-source and device pacing work, not on that trust decision.
 - **Remaining test seams (finding 10).** The entry attach decision, the under-lock second guard
   and factory-selected frame-source routing are now covered by pure seams. Only the full
   successful start path still lacks a test: it reaches the autostart scope on Android's main

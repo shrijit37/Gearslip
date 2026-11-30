@@ -1,9 +1,11 @@
 # Head-unit surfaces
 
-> **Current contract.** When nothing is registered, `GearslipActivity` installs the headless
-> `PlaceholderSurface` at `onCreate`; sessions use the placeholder until a real renderer is
-> registered. The remaining gaps are recorded in [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md);
-> the design target is in [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md).
+> **Current contract.** `GearslipActivity` installs the bundled `WebSurface` at `onCreate` as the
+> trusted in-process renderer. It declares input capabilities and drives the phone's renderer
+> preview from the live `SurfaceContext.snapshot`, but no frame capability, so the car still sees
+> `PlaceholderFrameSource`. `installSurfaceIfAbsent` never clobbers a renderer registered earlier.
+> The remaining gaps are recorded in [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md); the design target
+> is in [PLUGIN_ARCHITECTURE.md](PLUGIN_ARCHITECTURE.md).
 
 Gearslip's Android Auto Protocol (AAP) core owns the car connection, the frame clock and input
 decoding. It does **not** own any pixels. A head-unit UI is a plug-in: implement
@@ -57,10 +59,12 @@ The factory is invoked for each session, so a surface instance never outlives th
 together. No reflection or service loading is involved: a surface is a compile-time dependency plus
 one line of wiring.
 
-> **Current status:** `GearslipActivity` installs `PlaceholderSurface` at `onCreate` only when nothing
-> is registered, through `installSurfaceIfAbsent(surface, trust)`; an existing factory or instance
-> wins and the generation is untouched. Selection goes through the fail-closed `selectSurface()`
-> wrapper, which calls `select(this)`. It declares no capabilities, so sessions stay headless.
+> **Current status:** `GearslipActivity` installs `WebSurface` at `onCreate` only when nothing is
+> registered, through `installSurfaceIfAbsent(surface, trust)`; an existing factory or instance wins
+> and the generation is untouched. Selection goes through the fail-closed `selectSurface()` wrapper,
+> which calls `select(this)`. The page is a compile-time dependency, loaded from bundled assets and
+> version-checked by `WebUiContract`; it observes `SurfaceContext.snapshot` and submits commands via
+> `commandSink`. It declares no frame capability, so the car still sees the placeholder.
 
 ## Known gaps
 

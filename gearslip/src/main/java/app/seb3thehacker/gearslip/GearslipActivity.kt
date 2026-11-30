@@ -25,8 +25,8 @@ import app.seb3thehacker.gearslip.car.CarSettings
 import app.seb3thehacker.gearslip.car.Prefetch
 import app.seb3thehacker.gearslip.protocol.TouchPoint
 import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
-import app.seb3thehacker.gearslip.surface.PlaceholderSurface
 import app.seb3thehacker.gearslip.surface.SurfaceTrust
+import app.seb3thehacker.gearslip.surface.web.WebSurface
 import app.seb3thehacker.gearslip.surface.AppCommands
 import app.seb3thehacker.gearslip.surface.api.SurfaceCommand
 import app.seb3thehacker.gearslip.surface.SurfaceSelection
@@ -50,6 +50,8 @@ class GearslipActivity : ComponentActivity() {
     private var wirelessSocket: java.net.Socket? = null
     private var runner: GearslipRunner? = null
     private var worker: Thread? = null
+    /** The WebView we installed, if any; disposed only when this activity is truly going away. */
+    private var webSurface: WebSurface? = null
 
     /** Media audio needs the microphone permission (a platform rule for playback capture) first. */
     private val audioPermission = registerForActivityResult(
@@ -112,11 +114,20 @@ class GearslipActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        // Explicit composition-root registration: until a real renderer ships, the headless
-        // placeholder is the installed surface. It consumes no state, so it stays untrusted and
-        // never clobbers a renderer registered earlier in app init.
-        HeadunitSurfaces.installSurfaceIfAbsent(PlaceholderSurface, SurfaceTrust.UNTRUSTED)
         super.onCreate(savedInstanceState)
+        // P1 composition root: the bundled HTML/CSS/JS surface is installed as the trusted
+        // in-process renderer. It declares no frame capability, so the car still receives the
+        // placeholder while the core-to-page link is proven in the phone's renderer preview.
+        // installSurfaceIfAbsent never clobbers an existing primary or factory; isEmpty() uses
+        // the same predicate, so a WebView that would be refused is never constructed.
+        if (HeadunitSurfaces.isEmpty()) {
+            val surface = WebSurface(applicationContext)
+            if (HeadunitSurfaces.installSurfaceIfAbsent(surface, SurfaceTrust.TRUSTED)) {
+                webSurface = surface
+            } else {
+                surface.dispose()
+            }
+        }
         // Location, calendar, the phone/contacts group, and the microphone are asked for one at
         // a time by PermissionsSetupScreen instead of here, each only after the driver taps
         // Allow on a screen explaining what it is for. Firing them all from onCreate, unprompted,
@@ -233,6 +244,10 @@ class GearslipActivity : ComponentActivity() {
         CarAudio.onConsentRequested = null
         CarAudio.release()
         closeAccessory()
+        val retired = webSurface
+        if (retired != null && HeadunitSurfaces.current === retired) HeadunitSurfaces.clear()
+        retired?.dispose()
+        webSurface = null
         CarServices.shutdown()
         CarEnvironment.stop()
         GearslipLog.flush()

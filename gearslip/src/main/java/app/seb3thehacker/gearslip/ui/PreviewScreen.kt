@@ -20,12 +20,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.seb3thehacker.gearslip.R
 import app.seb3thehacker.gearslip.SessionStatus
@@ -47,6 +51,12 @@ internal fun PreviewScreen(onBack: () -> Unit) {
     val frame by CarEnvironment.frame.collectAsStateWithLifecycle()
     val observed by HeadunitSurfaces.selection.collectAsStateWithLifecycle()
     val selection = observed ?: HeadunitSurfaces.select(null)
+    val context = LocalContext.current
+    val webHost = remember { PreviewWebHost(context) }
+    DisposableEffect(webHost) {
+        webHost.start()
+        onDispose { webHost.dispose() }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -80,20 +90,10 @@ internal fun PreviewScreen(onBack: () -> Unit) {
                 contentColor = MaterialTheme.colorScheme.onSurface,
             ) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Text(
-                            stringResource(R.string.preview_frame, frame.width, frame.height, frame.densityDpi),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stringResource(R.string.preview_note),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
+                    // The preview owns its WebView; reparenting the surface's WebView here would
+                    // leave no host for it after this screen closes. It receives live phone-side
+                    // state through the same JSON contract, with a no-op command sink.
+                    AndroidView(factory = { webHost.webView }, modifier = Modifier.fillMaxSize())
                 }
             }
 

@@ -1,7 +1,8 @@
 # Building apps for Gearslip
 
 Gearslip hosts four kinds of app. This page specifies all four. The headless build carries their
-state but has no renderer installed, so it draws no car UI yet.
+state; a bundled WebView renderer observes it and takes input on the phone preview, but declares no
+frame capability, so it draws no car UI yet.
 
 | Kind | What it is | Status |
 | --- | --- | --- |
@@ -123,10 +124,10 @@ Six describe a map underneath with chrome over the top; drawing them is the rend
 `RoutePreviewNavigationTemplate`, `PlaceListMapTemplate`.
 
 `SearchTemplate` and `SignInTemplate` need text. A renderer that supports text input supplies its
-own car keyboard and feeds the result back through the template's listener. No renderer is installed
-in the headless build, so Gearslip accepts and classifies the sixteen templates listed above but
-draws none of them, and text templates cannot be driven yet; see
-[PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
+own car keyboard and feeds the result back through the template's listener. The installed WebView
+renderer observes live state on the phone preview but declares no frame or pixel capability, so
+Gearslip accepts and classifies the sixteen templates listed above but draws none of them, and text
+templates cannot be driven yet; see [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
 
 ### Content limits
 
@@ -149,8 +150,8 @@ A navigation app draws its own pixels. The host keeps a surface-lease API
 reaches the car through the video pipe; Gearslip never reads those pixels back.
 
 The lease is now wired for a trusted renderer that declares `PROVIDES_PIXELS` and supplies a
-`PixelLeaseProvider`; the headless build has no such renderer, so an app that needs one still cannot
-draw. The plan to replace the deleted virtual-display `SurfaceView` is in
+`PixelLeaseProvider`; the installed WebView renderer declares no frame or pixel capability, so an
+app that needs one still cannot draw. The plan to give it a frame source and a lent surface is in
 [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
 
 When a renderer that supports app surfaces is installed, it reports which part of that surface
@@ -166,8 +167,9 @@ Turn chrome and map buttons float over the visible area, as they do in Android A
 attached renderer draws them.
 
 Once a renderer that supports app surfaces is installed, your app receives four gestures, never
-raw touches: `onClick`, `onScroll`, `onFling` and `onScale`. With no renderer installed today, it
-receives none of them. Coordinates are surface pixels. Scroll distances follow `GestureDetector`'s
+raw touches: `onClick`, `onScroll`, `onFling` and `onScale`. The renderer installed today receives
+state and input but declares no pixel capability, so it receives none of them. Coordinates are
+surface pixels. Scroll distances follow `GestureDetector`'s
 convention, which reports the previous position minus the current one.
 
 ### Car hardware
@@ -176,9 +178,9 @@ A phone knows nothing about a car's sensors, so Gearslip answers every car-hardw
 "unsupported". It answers rather than ignores: an app whose sensor manager waits for a reply
 hangs when the host stays silent. Design for a host that reports no vehicle data at all.
 
-Gearslip accepts the suggestions an app pushes and discards them, because no renderer shows them
-yet. Your app will not fail for offering them; a plug-in surface that supports vehicle suggestions
-can render them later.
+Gearslip accepts the suggestions an app pushes and discards them, because the installed renderer
+draws no car UI yet. Your app will not fail for offering them; a plug-in surface that supports
+vehicle suggestions can render them later.
 
 ### Day and night
 
@@ -192,9 +194,10 @@ orientation, and always sets `UI_MODE_TYPE_CAR`.
 ## Media apps
 
 A head-unit renderer draws the media UI — browsing, artwork, lyrics and transport controls — from
-the media-session state Gearslip carries. No renderer is installed in the headless build, so
-Gearslip reads media sessions, notifications and metadata but draws no media screen. The car-facing
-behaviour described in the sections below applies only once a renderer is installed.
+the media-session state Gearslip carries. The installed WebView renderer shows live media state on
+the phone preview but declares no frame capability, so Gearslip reads media sessions, notifications
+and metadata but draws no car media screen. The car-facing behaviour described below applies only
+once a renderer draws to the car.
 
 Gearslip lists a media app when it exports a `MediaBrowserService` **and** declares the Android
 Auto meta-data. Both halves are required, because the service alone also appears on phone-only
@@ -223,9 +226,10 @@ can start it playing on connection.
 
 ## Messaging apps
 
-No renderer is installed in the headless build, so Gearslip reads messaging notifications but
-shows no conversations, pop-up cards, Mark read button or dashboard. Once a renderer is installed,
-Gearslip shows conversations from the notifications your app already posts, as Android Auto does.
+The installed WebView renderer observes messaging state on the phone preview but declares no frame
+capability, so Gearslip reads messaging notifications but shows no car conversations, pop-up cards,
+Mark read button or dashboard. Once a renderer draws to the car, Gearslip shows conversations from
+the notifications your app already posts, as Android Auto does.
 Your app needs no car screen of its own.
 
 Gearslip lists a messaging app when its car descriptor declares notifications:
@@ -282,8 +286,9 @@ frame geometry, insets and current day or night state. Your app draws nothing an
 surface. Everything the driver sees comes from the model below, which lets the renderer keep a
 consistent look.
 
-This extension point is specified but not implemented, and the headless build has no renderer to
-draw these screens. The plan to connect it to the plug-in contract is in
+This extension point is specified but not implemented, and the installed WebView renderer draws
+no car frames, so it cannot draw these screens yet. The plan to connect it to the plug-in contract
+is in
 [PLUGIN_MIGRATION.md](PLUGIN_MIGRATION.md).
 
 Write a Gearslip app to reach the parts of the car UI the Car App Library does not cover. Write a
@@ -483,8 +488,8 @@ screen. Ship audio through a media app instead of driving these.
 
 A renderer that supports text input supplies the car keyboard. Call `requestTextInput` with a
 field id, a prompt and any existing text; the renderer calls `onTextInput` as the driver types, so
-treat each call as the current contents rather than a final answer. With no renderer installed,
-text input is unavailable.
+treat each call as the current contents rather than a final answer. The installed renderer does not
+provide a car keyboard yet, so text input is unavailable.
 
 ### What version 1 leaves out
 

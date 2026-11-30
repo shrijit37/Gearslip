@@ -96,6 +96,13 @@ object HeadunitSurfaces {
     /** The instance installed with [installSurface]/[installSurfaceIfAbsent], if any; factories are per session. */
     val current: HeadunitSurface? get() = installed
 
+    /** True when no primary or factory is registered — the same predicate
+     * [installSurfaceIfAbsent] uses. Lets callers skip building a renderer that would be refused.
+     * Extra registrations do not occupy the primary slot. */
+    fun isEmpty(): Boolean = synchronized(this) {
+        factory == null && installed == null
+    }
+
     /**
      * Registers an additional surface without displacing the primary one.
      *
