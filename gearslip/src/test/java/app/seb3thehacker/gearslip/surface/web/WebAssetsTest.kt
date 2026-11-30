@@ -37,6 +37,7 @@ class WebAssetsTest {
         assertTrue("page does not submit commands", js.contains("GearslipBridge.submitCommand"))
         assertTrue("page does not complete the version handshake", js.contains("GearslipBridge.reportVersion"))
         assertTrue("commands do not carry the session nonce", js.contains("nonce: nonce"))
+        assertTrue("page never declares its key map", js.contains("GearslipBridge.declareKeyMap"))
     }
 
     @Test fun `the bridge pins navigation to the bundled page`() {

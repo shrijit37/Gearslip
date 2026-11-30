@@ -60,6 +60,11 @@
     nonce = info.nonce || '';
     if (window.GearslipBridge && typeof info.version === 'number') {
       window.GearslipBridge.reportVersion(JSON.stringify({ version: info.version, nonce: nonce }));
+      // Keep the core's key away from the page; the native side accepts only after the handshake.
+      window.GearslipBridge.declareKeyMap(JSON.stringify({
+        bindings: { 4: 'CORE' },
+        nonce: nonce,
+      }));
     }
   };
 
