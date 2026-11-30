@@ -45,7 +45,9 @@ internal class WebBridge(context: android.content.Context) {
             override fun onPageFinished(view: WebView?, url: String?) {
                 if (url != PAGE_URL) return
                 acceptedGeneration = -1L
-                latestState = null
+                declaredKeyMap = null
+                // Keep latestState: a handshake after a reload must be able to replay the
+                // snapshot already encoded for this session instead of waiting for a change.
                 val generation = sessionGeneration
                 if (generation >= 0L) {
                     callPage("gearslipOnSession", """{"generation":$generation,"version":${WebUiContract.VERSION}}""")

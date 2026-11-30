@@ -59,8 +59,10 @@ class SurfacePluginTest {
         val surface = FakeSurface(emptySet())
         HeadunitSurfaces.installSurface(surface, SurfaceTrust.TRUSTED)
         assertSame(surface, HeadunitSurfaces.current)
+        assertFalse(HeadunitSurfaces.isEmpty())
         HeadunitSurfaces.clear()
         assertNull(HeadunitSurfaces.current)
+        assertTrue(HeadunitSurfaces.isEmpty())
     }
 
     @Test fun `declared input reaches the attached surface and detach ends it`() {

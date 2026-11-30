@@ -116,8 +116,11 @@ class GearslipActivity : ComponentActivity() {
         // P1 composition root: the bundled HTML/CSS/JS surface is installed as the trusted
         // in-process renderer. It declares no frame capability, so the car still receives the
         // placeholder while the core-to-page link is proven in the phone's renderer preview.
-        // installSurfaceIfAbsent never clobbers a renderer registered earlier in app init.
-        HeadunitSurfaces.installSurfaceIfAbsent(WebSurface(applicationContext), SurfaceTrust.TRUSTED)
+        // installSurfaceIfAbsent never clobbers a renderer registered earlier in app init, and
+        // isEmpty() avoids even constructing (and leaking) a WebView that would be refused.
+        if (HeadunitSurfaces.isEmpty()) {
+            HeadunitSurfaces.installSurfaceIfAbsent(WebSurface(applicationContext), SurfaceTrust.TRUSTED)
+        }
         // Location, calendar, the phone/contacts group, and the microphone are asked for one at
         // a time by PermissionsSetupScreen instead of here, each only after the driver taps
         // Allow on a screen explaining what it is for. Firing them all from onCreate, unprompted,

@@ -9,6 +9,7 @@ import app.seb3thehacker.gearslip.surface.HeadunitSurfaces
 import app.seb3thehacker.gearslip.surface.SurfaceCapability
 import app.seb3thehacker.gearslip.surface.SurfaceContext
 import app.seb3thehacker.gearslip.surface.VideoSpec
+import app.seb3thehacker.gearslip.surface.api.KeyAction
 import app.seb3thehacker.gearslip.surface.api.KeyMap
 
 /**
@@ -55,9 +56,9 @@ class WebSurface(context: Context) : HeadunitSurface {
 
     override fun onKey(keyCode: Int, down: Boolean, longPress: Boolean): Boolean {
         bridge.input("""{"type":"key","keyCode":$keyCode,"down":$down,"longPress":$longPress}""")
-        // P1 does not consume keys: the core keeps its media/call policy until a page proves a
-        // key map. A trusted renderer can claim keys later without changing this bridge.
-        return false
+        // The page's declared CONSUME bindings are the native-side decision: the runner merges
+        // keyMap() into the car's key policy and only a handled edge suppresses core handling.
+        return bridge.declaredKeyMap?.bindings?.get(keyCode) == KeyAction.CONSUME
     }
 
     override fun onRotate(delta: Int) {
