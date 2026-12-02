@@ -1,5 +1,5 @@
 [versions]
-maplibre = "13.7.1"
+maplibre = "13.8.0"
 agp = "9.1.1"
 kotlin = "2.4.21"
 coreKtx = "1.19.0"
